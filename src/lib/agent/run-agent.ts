@@ -1,11 +1,16 @@
-// The agent. It answers the newest message of a ticket in three steps:
-//   1. sort the ticket       (sort-ticket.ts)
-//   2. search the guides     (lib/guides.ts)
-//   3. write the reply       (write-answer.ts)
+// The agent. It answers the newest message of a ticket in these steps:
+//   1. sort the ticket                    (sort-ticket.ts)
+//   2. search the guides                  (lib/guides.ts)
+//   3. write the reply, or choose a fix   (write-answer.ts)
+//   4. if a fix was chosen, check the rules and run it or ask IT staff (lib/fixes)
 // Each step is saved, so the employee and IT staff can see what happened.
 
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { AGENT_NAME, type AgentStep } from "@/lib/agent-message";
+import { getAccount, getGroups, getPrinters } from "@/lib/fixes/directory";
+import { type FixPlan, type FixWish, planFix } from "@/lib/fixes/plan-fix";
+import { savePlannedFix } from "@/lib/fixes/requests";
 import { type FoundGuide, searchGuides } from "@/lib/guides";
 import { isUnderLimit } from "@/lib/rate-limit";
 import {
@@ -19,8 +24,9 @@ import {
 import type { Ticket } from "@/lib/tickets";
 import { guessCategory, writeBasicAnswer } from "./basic-mode";
 import { isClaudeSetUp, type Usage } from "./claude";
+import { findFixInText } from "./find-fix";
 import { sortTicket } from "./sort-ticket";
-import { type Answer, writeAnswer } from "./write-answer";
+import { type Answer, type FixChoices, writeAnswer } from "./write-answer";
 
 const { agentSteps, messages, organizations, tickets } = schema;
 
@@ -32,17 +38,16 @@ const DEMO_REPLIES_PER_DAY = 50;
 const COMPANY_REPLIES_PER_DAY = 300;
 
 // The status a ticket gets after each kind of answer.
-const STATUS_AFTER: Record<Answer["outcome"], Status> = {
+const STATUS_AFTER: Record<Answer["outcome"] | FixPlan["outcome"], Status> = {
   answered: "answered",
   question: "needs_reply",
   person: "with_staff",
   solved: "solved",
+  fixed: "fixed",
+  waiting: "waiting_approval",
 };
 
-type Step = {
-  state: "done" | "waiting";
-  title: string;
-  detail: string;
+type Step = AgentStep & {
   usage?: Usage; // only for steps that used AI
 };
 
@@ -51,7 +56,7 @@ type Result = {
   title: string;
   category: Category;
   priority: Priority;
-  answer: Answer;
+  answer: Answer | FixPlan;
   steps: Step[];
 };
 
@@ -106,18 +111,55 @@ async function answerWithClaude(ticket: Ticket, history: History): Promise<Resul
   const newestText = history[history.length - 1].text;
   const guides = await searchGuides(ticket.organizationId, searchWords + " " + newestText);
 
-  const written = await writeAnswer(conversation, guides);
+  const written = await writeAnswer(conversation, guides, await getFixChoices(ticket));
+
+  const firstSteps: Step[] = [
+    { ...makeSortingStep(category, priority), usage: sorted.usage },
+    makeSearchStep(guides),
+  ];
+  const sameFields = { title: sorted.answer.title.slice(0, 100) || ticket.title, category, priority };
+
+  // "kind" is only there when Claude asks for a fix.
+  if ("kind" in written.answer) {
+    const wish = written.answer;
+    const plan = await planFix(ticket, wish, newestText);
+    const chooseStep: Step = {
+      state: "done",
+      title: plan ? "Chose a fix" : "Checked for a quick fix",
+      detail: plan ? FIX_PHRASES[wish.kind] : "Nothing to fix there",
+      usage: written.usage,
+    };
+    const answer = plan ?? writeBasicAnswer(guides, true);
+    const lastSteps = "trail" in answer ? answer.trail : [makeAnswerStep(answer, guides)];
+    return { ...sameFields, answer: answer, steps: [...firstSteps, chooseStep, ...lastSteps] };
+  }
 
   return {
-    title: sorted.answer.title.slice(0, 100) || ticket.title,
-    category: category,
-    priority: priority,
+    ...sameFields,
     answer: written.answer,
-    steps: [
-      { ...makeSortingStep(category, priority), usage: sorted.usage },
-      makeSearchStep(guides),
-      { ...makeAnswerStep(written.answer, guides), usage: written.usage },
-    ],
+    steps: [...firstSteps, { ...makeAnswerStep(written.answer, guides), usage: written.usage }],
+  };
+}
+
+// Used in the step "Chose a fix".
+const FIX_PHRASES: Record<FixWish["kind"], string> = {
+  unlock_account: "Unlock an account",
+  reset_password: "Reset a password",
+  add_to_group: "Ask for access",
+  clear_print_queue: "Clear a print queue",
+};
+
+// The groups and printers that Claude may name. Returns null if this employee has
+// no account in the simulated company, because then no fix can run.
+async function getFixChoices(ticket: Ticket): Promise<FixChoices | null> {
+  if (!(await getAccount(ticket.organizationId, ticket.employeeId))) {
+    return null;
+  }
+  const groups = await getGroups(ticket.organizationId);
+  const printers = await getPrinters(ticket.organizationId);
+  return {
+    groupNames: groups.map((group) => group.name),
+    printerNames: printers.map((printer) => printer.name),
   };
 }
 
@@ -127,19 +169,21 @@ async function answerInBasicMode(ticket: Ticket, history: History): Promise<Resu
 
   // Keep the category that the ticket already has when this is a later message.
   const category = isFirstMessage ? guessCategory(newestText) : ticket.category;
+  const sameFields = { title: ticket.title, category: category, priority: ticket.priority };
+  const sortingStep = makeSortingStep(category, ticket.priority);
+
+  const wish = await findFixInText(ticket.organizationId, newestText);
+  const plan = wish && (await planFix(ticket, wish, newestText));
+  if (plan) {
+    return { ...sameFields, answer: plan, steps: [sortingStep, ...plan.trail] };
+  }
+
   const guides = await searchGuides(ticket.organizationId, newestText);
   const answer = writeBasicAnswer(guides, isFirstMessage);
-
   return {
-    title: ticket.title,
-    category: category,
-    priority: ticket.priority,
+    ...sameFields,
     answer: answer,
-    steps: [
-      makeSortingStep(category, ticket.priority),
-      makeSearchStep(guides),
-      makeAnswerStep(answer, guides),
-    ],
+    steps: [sortingStep, makeSearchStep(guides), makeAnswerStep(answer, guides)],
   };
 }
 
@@ -182,7 +226,11 @@ function makeAnswerStep(answer: Answer, guides: FoundGuide[]): Step {
 // ---------- Saving ----------
 
 async function saveResult(ticket: Ticket, result: Result) {
-  const status = STATUS_AFTER[result.answer.outcome];
+  const answer = result.answer;
+  const status = STATUS_AFTER[answer.outcome];
+  // A FixPlan has a trail. A normal answer has steps and guides instead.
+  const plan = "trail" in answer ? answer : null;
+  const normalAnswer = "trail" in answer ? null : answer;
   const now = new Date();
 
   await db.transaction(async (tx) => {
@@ -197,6 +245,8 @@ async function saveResult(ticket: Ticket, result: Result) {
         status: status,
         handedOverAt: status === "with_staff" ? now : ticket.handedOverAt,
         solvedAt: status === "solved" ? now : null,
+        staffSummary: normalAnswer?.staffSummary ?? "",
+        staffNextStep: normalAnswer?.staffNextStep ?? "",
         updatedAt: now,
       })
       .where(and(eq(tickets.id, ticket.id), eq(tickets.status, "checking")))
@@ -209,17 +259,25 @@ async function saveResult(ticket: Ticket, result: Result) {
         .values({
           ticketId: ticket.id,
           author: "agent",
-          authorName: "Helpdesk agent",
-          text: result.answer.reply,
-          steps: result.answer.steps,
-          guideIds: result.answer.guideIds,
+          authorName: AGENT_NAME,
+          text: answer.reply,
+          steps: normalAnswer?.steps ?? [],
+          guideIds: normalAnswer?.guideIds ?? [],
         })
         .returning();
       messageId = newMessages[0].id;
+      if (plan) {
+        await savePlannedFix(tx, plan, ticket.number);
+      }
     }
 
-    // The steps are always saved, because the AI calls cost money either way.
-    const rows = result.steps.map((step) => ({
+    // If the reply was dropped, no fix ran. Then save only the steps that used AI,
+    // because they cost money either way.
+    const steps = changed.length > 0 ? result.steps : result.steps.filter((step) => step.usage);
+    if (steps.length === 0) {
+      return;
+    }
+    const rows = steps.map((step) => ({
       ticketId: ticket.id,
       messageId: messageId,
       state: step.state,

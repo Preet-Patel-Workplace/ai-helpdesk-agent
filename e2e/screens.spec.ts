@@ -3,7 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { openDemo, reportProblem } from "./helpers";
+import { openDemo, reportProblem, switchPerson } from "./helpers";
 
 const WIDTHS = [360, 390, 768, 1024, 1440, 1920];
 const PUBLIC_PAGES = ["/", "/sign-in", "/sign-in?problem=link", "/sign-in/confirm?token=x", "/not-a-page"];
@@ -13,7 +13,8 @@ const SIGNED_IN_PAGES = [
   "/approvals",
   "/queue",
   "/queue?status=solved", // empty list
-  "/queue/1000", // the sample ticket
+  "/queue/1000", // the sample ticket, with a handover
+  "/queue/999", // the sample request that waits for approval
   "/dashboard",
   "/guides",
   "/guides/new",
@@ -55,7 +56,7 @@ async function checkScreen(page: Page, address: string, width: number) {
 for (const colorScheme of ["light", "dark"] as const) {
   for (const width of WIDTHS) {
     test(`all pages fit at ${width} pixels in ${colorScheme} mode`, async ({ page }) => {
-      test.setTimeout(180_000);
+      test.setTimeout(240_000);
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: 900 });
       for (const address of PUBLIC_PAGES) {
@@ -75,6 +76,24 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("link", { name: "Change this guide" }).click();
       await expect(page.getByRole("button", { name: "Save guide" })).toBeVisible();
       await checkScreen(page, "change guide", width);
+
+      // The code form and the sample phone. Alex is an admin, so a reset for Alex needs
+      // approval. That is why this part uses the employee.
+      await switchPerson(page, "Employee", width);
+      await reportProblem(page, "I forgot my password");
+      await expect(page.getByLabel("Six-digit code")).toBeVisible();
+      await checkScreen(page, "code form", width);
+      await reportProblem(page, "I need access to the Finance drive");
+      await checkScreen(page, "waiting ticket", width);
+
+      // Approvals with two waiting requests, then with decided ones
+      await switchPerson(page, "Admin", width);
+      await checkPage(page, "/approvals", width);
+      await page.getByRole("button", { name: /^Approve: Add Maya/ }).click();
+      await page.getByRole("button", { name: /^Reject: Add Tomas/ }).click();
+      await expect(page.getByText("Nothing is waiting for you")).toBeVisible();
+      await expect(page.getByText(/Rejected by Alex/)).toBeVisible();
+      await checkScreen(page, "decided requests", width);
 
       // An open dropdown
       await page.goto("/queue");

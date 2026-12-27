@@ -37,24 +37,24 @@ export const SAMPLE_GUIDES: SampleGuide[] = [
   {
     title: "Locked out of your account",
     description:
-      "An account locks for 30 minutes after five wrong passwords. It unlocks by itself after that time. IT staff can unlock it sooner.",
+      "An account locks for 30 minutes after five wrong passwords. It unlocks by itself after that time. The helpdesk can unlock it sooner.",
     steps: [
       "Wait 30 minutes without trying to sign in, because each try starts the time again.",
       "Turn off Wi-Fi on your phone if it still has your old password saved.",
       "Sign in with your usual password.",
-      "Ask IT staff if you can't wait, or if it locks again.",
+      'If you can\'t wait, write "I am locked out" to the helpdesk.',
     ],
     keywords: "locked, unlock, sign in, login, log in, too many attempts, wrong password",
   },
   {
     title: "Forgot or change your password",
     description:
-      "You can change a password that you know by yourself. If you forgot it, IT staff have to check who you are and then send you a reset link. Nobody from IT will ever ask for your password.",
+      "You can change a password that you know by yourself. If you forgot it, the helpdesk checks who you are with a code on your phone and then sends you a reset link. Nobody from IT will ever ask for your password.",
     steps: [
       "To change a password that you know, press Ctrl + Alt + Delete and choose Change a password.",
       "Use at least 14 characters. A few unrelated words work well.",
       "Update the password on your phone too.",
-      "If you forgot your password, ask to talk to IT staff.",
+      'If you forgot your password, write "reset my password" to the helpdesk.',
     ],
     keywords: "reset, forgotten, expired, sign in, login, new password",
   },
@@ -66,7 +66,7 @@ export const SAMPLE_GUIDES: SampleGuide[] = [
       "Open Settings, Bluetooth & devices, Printers & scanners, and choose the printer for your floor.",
       "Choose Open print queue, and cancel any job that is stuck.",
       "Restart your computer and print one page.",
-      "Ask IT staff if the queue won't clear.",
+      "If a job stays stuck, ask the helpdesk to clear the queue.",
     ],
     keywords: "printing, print queue, paper jam, stuck job, offline printer",
   },
@@ -98,7 +98,7 @@ export const SAMPLE_GUIDES: SampleGuide[] = [
       "Shared drives such as Finance, Sales and HR hold private files. IT staff have to approve every request, and your manager may be asked to confirm it. Nobody can give themselves access.",
     steps: [
       "Write which drive or group you need, and what you need it for.",
-      "Ask to talk to IT staff, who will check the request.",
+      "The helpdesk sends your request to IT staff, who approve or reject it.",
       "Sign out and in again after the request is approved.",
     ],
     keywords: "permission, folder, finance, sales, hr, network drive, file share, access denied",

@@ -12,8 +12,8 @@ This is a personal project, built in stages.
 | --- | --- | --- |
 | 1. Foundation | Sign-in, three roles, demo, page layout | Done |
 | 2. Tickets and answers | Chat, ticket sorting, guide search, linked sources, queue | Done |
-| 3. Fixes and approvals | Four fixes, approval inbox, escalation | Next |
-| 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Planned |
+| 3. Fixes and approvals | Four fixes, approval inbox, escalation | Done |
+| 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Next |
 | 5. Testing | 100 sample tickets, attack tests | Planned |
 | 6. Launch | Own domain, video | Planned |
 
@@ -41,8 +41,10 @@ src/
     admin/      Parts of the admin panel
     tickets/    Parts of a ticket
     guides/     The form to write a guide
+    fixes/      Approve buttons, the code form, the sample phone
   lib/          The rules of the app: roles, people, tickets, guides, email
     agent/      The AI agent, one file for each step
+    fixes/      The four fixes, their safety rules and approvals
   db/           Database tables and connection
 drizzle/        SQL files that create the tables
 scripts/        Commands to run by hand
@@ -79,18 +81,48 @@ Each new message goes through three steps, started by `src/lib/agent/run-agent.t
 1. **Sort.** Claude Haiku picks a category and priority, and suggests search words.
    The team follows from the category.
 2. **Search.** PostgreSQL's own text search finds up to four guides with those words.
-3. **Answer.** Claude Sonnet writes a reply from those guides only. If it can't name
-   the guide it used, the answer is thrown away and a person gets the ticket.
+3. **Answer.** Claude Sonnet writes a reply from those guides only, or asks for one of
+   the four fixes. If it can't name the guide it used, the answer is thrown away and a
+   person gets the ticket.
 
 Every step is saved with the ticket, including the number of tokens and the cost.
-The agent can't change anything yet. That comes in stage 3.
+When a ticket goes to IT staff, they see a handover on top: the problem, what was
+already tried, and a next step.
 
 **Basic mode:** without `ANTHROPIC_API_KEY`, or when Claude can't be reached, the app
 looks for words in the message and shows the best guide as it is written. If no guide
-clearly fits, the ticket goes to IT staff.
+clearly fits, the ticket goes to IT staff. The four fixes also work in basic mode, but only
+for common phrases like "I am locked out".
 
 **Limits:** a person can send 30 messages an hour. All demo visitors together get 50
 AI replies a day, and a company gets 300. After that, basic mode takes over.
+
+## How the fixes work
+
+Claude can only ask for a fix. Ordinary code in `src/lib/fixes` checks the rules and
+decides what happens.
+
+| Fix | What happens |
+| --- | --- |
+| Unlock your own account | Runs right away |
+| Clear a stuck print queue in your own office | Runs right away |
+| Reset your own password | Runs after you type a code from your phone |
+| Add someone to a group | Waits until IT staff approve it |
+
+These always need approval: a fix for another person (only IT staff can ask), a fix for
+an admin account, and a fix for an account with unusual tries to sign in.
+
+- Who you are comes from your sign-in, never from what you write.
+- Nobody can approve their own request, or a request about their own account.
+- A request runs once, and runs out after 24 hours.
+- A code works once, for 10 minutes, with at most three tries.
+- Every fix and decision is saved in the activity log.
+
+**The fixes are simulated.** They change made-up accounts, groups and printers in the
+demo company, never a real one. The code from the "phone" is shown on the ticket page.
+A company made with `create-company` has no simulated accounts, so the agent only
+answers from guides there. To connect a real system, change
+`src/lib/fixes/directory.ts`.
 
 ## Tests
 

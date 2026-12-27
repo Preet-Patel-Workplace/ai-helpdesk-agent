@@ -1,13 +1,23 @@
 // The fixed choices for a ticket: status, category and priority, and the words
 // shown for each one. Pages, the database and the agent all use these lists.
 
-export const STATUSES = ["checking", "needs_reply", "answered", "with_staff", "solved"] as const;
+export const STATUSES = [
+  "checking",
+  "needs_reply",
+  "answered",
+  "waiting_approval",
+  "fixed",
+  "with_staff",
+  "solved",
+] as const;
 export type Status = (typeof STATUSES)[number];
 
 export const STATUS_LABELS: Record<Status, string> = {
   checking: "Checking",
   needs_reply: "Needs a reply",
   answered: "Answer ready",
+  waiting_approval: "Waiting for approval",
+  fixed: "Fixed",
   with_staff: "With IT staff",
   solved: "Solved",
 };

@@ -54,3 +54,15 @@ export async function reportProblem(page: Page, text: string) {
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page).toHaveURL(/\/tickets\/\d+$/);
 }
+
+// Changes to another sample person of the same demo company. On a phone, the
+// buttons are inside the "More" menu.
+export async function switchPerson(page: Page, name: "Employee" | "IT staff" | "Admin", width = 1280) {
+  if (width < 768) {
+    await page.getByRole("button", { name: "More" }).click();
+  }
+  const demoButtons = page.getByRole("form", { name: "Switch demo view" });
+  await demoButtons.getByRole("button", { name }).click();
+  const firstPage = { Employee: "/chat", "IT staff": "/approvals", Admin: "/admin/people" }[name];
+  await expect(page).toHaveURL(firstPage);
+}

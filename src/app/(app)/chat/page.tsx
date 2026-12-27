@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Report a problem" };
 // The agent may need a while. This lets Vercel wait up to two minutes for it.
 export const maxDuration = 120;
 
-const EXAMPLES = ["My Outlook keeps crashing", "I am locked out of my account", "I need access to the Finance shared drive"];
+const EXAMPLES = ["My Outlook keeps crashing", "I am locked out of my account", "I need access to the Finance drive", "I forgot my password"];
 
 export default async function ChatPage() {
   await requireRole("employee");
