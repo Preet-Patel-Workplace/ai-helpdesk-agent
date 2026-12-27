@@ -1,14 +1,21 @@
 // A whole ticket: the conversation, the reply box and the buttons. Employees see
 // it under "My tickets" and IT staff see it under "Queue".
 
+import Link from "next/link";
 import { askForPersonAction, markSolvedAction, sendReplyAction } from "@/actions/ticket-actions";
+import { CodeForm } from "@/components/fixes/code-form";
+import { SamplePhone } from "@/components/fixes/sample-phone";
 import { Page } from "@/components/layout/page";
 import { quietButton, SubmitButton } from "@/components/ui/button";
 import { BackLink } from "@/components/ui/back-link";
 import type { CurrentUser } from "@/lib/current-user";
+import { getAccount } from "@/lib/fixes/directory";
+import { getRequestsOfTicket } from "@/lib/fixes/requests";
+import { getHandover } from "@/lib/handover";
 import { CATEGORY_LABELS, formatTicketNumber, getTeam, PRIORITY_LABELS } from "@/lib/ticket-options";
 import { getConversation, type Ticket } from "@/lib/tickets";
 import { AgentCard, EmployeeBubble, StaffBubble } from "./bubbles";
+import { HandoverCard } from "./handover-card";
 import { MessageForm } from "./message-form";
 import { StatusBadge } from "./status-badge";
 
@@ -23,6 +30,19 @@ export async function TicketView({ user, ticket, backLink }: TicketViewProps) {
   const isMine = ticket.employeeId === user.userId;
   const isWithStaff = ticket.status === "with_staff";
   const isSolved = ticket.status === "solved";
+  const isWaiting = ticket.status === "waiting_approval";
+
+  // A password reset shows the code form and the sample phone, but only to the
+  // owner of the account. IT staff must never see the code.
+  const requests = await getRequestsOfTicket(ticket.id);
+  const lastRequest = requests[requests.length - 1];
+  const isMyReset = lastRequest?.kind === "reset_password" && lastRequest.targetUserId === user.userId;
+  const needsCode = isMyReset && lastRequest.status === "needs_code" && !isSolved;
+  let phoneMessage = "";
+  if (isMyReset && (needsCode || lastRequest.status === "done" || lastRequest.status === "approved")) {
+    const account = await getAccount(user.organizationId, user.userId);
+    phoneMessage = account?.phoneMessage ?? "";
+  }
 
   const description = [
     formatTicketNumber(ticket.number),
@@ -46,6 +66,8 @@ export async function TicketView({ user, ticket, backLink }: TicketViewProps) {
           <StatusBadge status={ticket.status} />
         </div>
 
+        {!isMine && isWithStaff && <HandoverCard handover={getHandover(ticket, conversation, requests)} />}
+
         {conversation.map((message) => {
           if (message.author === "employee") {
             return (
@@ -57,6 +79,15 @@ export async function TicketView({ user, ticket, backLink }: TicketViewProps) {
           }
           return <AgentCard key={message.id} message={message} />;
         })}
+
+        {phoneMessage && <SamplePhone message={phoneMessage} />}
+        {needsCode && <CodeForm requestId={lastRequest.id} />}
+
+        {isWaiting && !isMine && (
+          <Link href="/approvals" className="font-medium text-link underline underline-offset-2">
+            Decide about this request on the Approvals page
+          </Link>
+        )}
 
         {ticket.status === "checking" && (
           <p className="text-muted">
@@ -82,7 +113,7 @@ export async function TicketView({ user, ticket, backLink }: TicketViewProps) {
           action={sendReplyAction.bind(null, ticket.number)}
           label={formLabel}
           placeholder={isMine ? "I tried that, but..." : "Write a reply"}
-          agentAnswers={isMine && !isWithStaff}
+          agentAnswers={isMine && !isWithStaff && !isWaiting}
         />
       </div>
     </Page>
