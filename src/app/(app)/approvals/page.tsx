@@ -55,7 +55,7 @@ export default async function ApprovalsPage() {
                 </dd>
                 <dt className="text-muted">Reason</dt>
                 <dd>{request.reason}</dd>
-                <dt className="text-muted">High risk</dt>
+                <dt className="text-muted">Why ask</dt>
                 <dd className="font-medium">{request.risk}</dd>
               </dl>
             </div>

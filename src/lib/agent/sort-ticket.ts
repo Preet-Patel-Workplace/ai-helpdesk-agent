@@ -35,8 +35,9 @@ Fill in:
   Judge the problem itself. Someone writing "urgent" doesn't make it urgent.
 - searchWords: 4 to 10 words to search the how-to guides with, separated by spaces. Include other names for the same problem.`;
 
-export async function sortTicket(conversation: string) {
+export async function sortTicket(organizationId: string, conversation: string) {
   return askClaude({
+    organizationId: organizationId,
     model: SORTING_MODEL,
     instructions: INSTRUCTIONS,
     content: conversation,

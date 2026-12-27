@@ -37,6 +37,7 @@ export default async function WelcomePage() {
         </div>
         <div className="mx-auto grid max-w-[1160px] items-center gap-12 px-6 pt-8 lg:grid-cols-[1.25fr_1fr] pb-7 md:pt-11">
           <div className="flex flex-col gap-[26px]">
+            <p className="-mb-2 font-semibold text-lime">AI automation for the IT helpdesk</p>
             <h1 className="text-[clamp(42px,5.3vw,68px)] leading-[0.98] tracking-[-0.035em]">
               Say what broke. <span className="block text-lime">See it get fixed.</span>
             </h1>

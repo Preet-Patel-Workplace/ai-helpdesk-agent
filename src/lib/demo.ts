@@ -7,8 +7,9 @@ import { addToLog } from "./activity-log";
 import type { Role } from "./roles";
 import { addSampleApproval, addSampleDirectory } from "./sample-directory";
 import { addSampleGuides, addSampleTicket } from "./sample-data";
+import { addSampleHistory } from "./sample-history";
 
-const { memberships, organizations, users } = schema;
+const { aiSpending, memberships, organizations, users } = schema;
 
 const SAMPLE_PEOPLE: { emailName: string; name: string; role: Role; department: string }[] = [
   { emailName: "alex", name: "Alex Morgan", role: "admin", department: "IT" },
@@ -59,6 +60,13 @@ export async function createDemoCompany(): Promise<string> {
     // already waiting on the Approvals page.
     const vpnGroupId = await addSampleDirectory(tx, organizationId, userIds);
     await addSampleApproval(tx, organizationId, userIds.tomas, "Tomas Ruiz", vpnGroupId);
+
+    // Finished tickets from the last weeks, so the dashboard has numbers to show.
+    await addSampleHistory(tx, organizationId, [
+      { userId: userIds.maya, name: "Maya Okafor" },
+      { userId: userIds.tomas, name: "Tomas Ruiz" },
+      { userId: userIds.sam, name: "Sam Rivera" },
+    ]);
 
     await addToLog(tx, {
       organizationId: organizationId,
@@ -118,6 +126,7 @@ async function deleteOldDemos() {
       .where(inArray(memberships.organizationId, companyIds));
     const userIds = oldMembers.map((member) => member.userId);
 
+    await tx.delete(aiSpending).where(inArray(aiSpending.payer, companyIds));
     await tx.delete(users).where(inArray(users.id, userIds));
     await tx.delete(organizations).where(inArray(organizations.id, companyIds));
   });

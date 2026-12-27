@@ -8,6 +8,7 @@ import { findFixInText } from "@/lib/agent/find-fix";
 import { createDemoCompany, findDemoUserId } from "@/lib/demo";
 import { getAccount, getPrinters } from "@/lib/fixes/directory";
 import { checkResetCode, decideRequest, getRequests, getRequestsOfTicket } from "@/lib/fixes/requests";
+import { changeFixMode, getFixMode } from "@/lib/fixes/fix-rules";
 import { getApprovalReasons } from "@/lib/fixes/rules";
 import { getHandover } from "@/lib/handover";
 import type { Role } from "@/lib/roles";
@@ -80,7 +81,7 @@ async function getLog(organizationId: string) {
 // ---------- The rules ----------
 
 test("the rules say which fixes need approval", () => {
-  const own = { isForSelf: true, targetIsAdmin: false, hasWarningSigns: false, groupRisk: "Opens files" };
+  const own = { mode: "auto" as const, isForSelf: true, targetIsAdmin: false, hasWarningSigns: false, groupRisk: "Opens files" };
   expect(getApprovalReasons({ ...own, kind: "unlock_account" })).toEqual([]);
   expect(getApprovalReasons({ ...own, kind: "reset_password" })).toEqual([]);
   expect(getApprovalReasons({ ...own, kind: "clear_print_queue" })).toEqual([]);
@@ -89,7 +90,9 @@ test("the rules say which fixes need approval", () => {
     expect(getApprovalReasons({ ...own, kind, isForSelf: false })).toHaveLength(1);
     expect(getApprovalReasons({ ...own, kind, targetIsAdmin: true })).toHaveLength(1);
     expect(getApprovalReasons({ ...own, kind, hasWarningSigns: true })).toHaveLength(1);
+    expect(getApprovalReasons({ ...own, kind, mode: "approval" })).toHaveLength(1);
   }
+  expect(getApprovalReasons({ ...own, kind: "clear_print_queue", mode: "approval" })).toHaveLength(1);
 });
 
 test.each([
@@ -332,4 +335,62 @@ test("the button for a person still works on a waiting ticket", async () => {
   const { number } = await report(maya, "I need access to the Finance drive");
   await askForPerson(maya, number);
   expect((await look(maya, number)).ticket.status).toBe("with_staff");
+});
+
+// ---------- The rules that an admin can change ----------
+
+test("a fix set to need approval waits, and runs after IT staff approve it", async () => {
+  const { organizationId, maya, sam, alex } = await openCompany();
+  await changeFixMode(alex, "clear_print_queue", "approval");
+  const { number, ticket, request } = await report(maya, "The Floor 2 printer is stuck");
+  expect(ticket.status).toBe("waiting_approval");
+  expect(request).toMatchObject({ status: "waiting", risk: "Your fix rules ask for approval" });
+  const getStuckJobs = async () =>
+    (await getPrinters(organizationId)).find((printer) => printer.name === "Floor 2 printer")!.stuckJobs;
+  expect(await getStuckJobs()).toBe(2);
+
+  await decideRequest(sam, request.id, true);
+  expect(await getStuckJobs()).toBe(0);
+  expect((await look(maya, number)).reply.text).toContain("Floor 2 printer");
+  expect(await getLog(organizationId)).toContain(
+    'Alex Morgan: Changed the rule "Clear a print queue" to "Needs approval"',
+  );
+});
+
+test("a fix that is turned off goes to IT staff, also when it was already waiting", async () => {
+  const { organizationId, maya, sam, alex } = await openCompany();
+  const waiting = await report(maya, "I need access to the Finance drive");
+  await changeFixMode(alex, "add_to_group", "off");
+  await expect(decideRequest(sam, waiting.request.id, true)).rejects.toThrow("turned off");
+  expect(await isMember(waiting.request)).toBe(false);
+  await decideRequest(sam, waiting.request.id, false); // rejecting still works
+
+  await changeFixMode(alex, "unlock_account", "off");
+  const { ticket, requests } = await report(maya, "I am locked out of my account");
+  expect(ticket.status).toBe("with_staff");
+  expect(requests).toEqual([]);
+  expect((await getAccount(organizationId, maya.userId))!.isLocked).toBe(true);
+});
+
+test("a reset code stops working when the rule changes", async () => {
+  const { organizationId, maya, alex } = await openCompany();
+  const { request } = await report(maya, "I forgot my password");
+  const code = /\d{6}/.exec((await getAccount(organizationId, maya.userId))!.phoneMessage)![0];
+  await changeFixMode(alex, "reset_password", "approval");
+  expect(await checkResetCode(maya, request.id, code)).toContain("rules for this fix have changed");
+});
+
+test("group changes can never be set to run by themselves", async () => {
+  const { organizationId, alex } = await openCompany();
+  expect(await changeFixMode(alex, "add_to_group", "auto")).toBe(false);
+  // Even a wrong row in the database doesn't change that.
+  await db.insert(schema.fixRules).values({ organizationId, kind: "add_to_group", mode: "auto" });
+  expect(await getFixMode(organizationId, "add_to_group")).toBe("approval");
+});
+
+test("the rules of one company don't change another company", async () => {
+  const first = await openCompany();
+  const second = await openCompany();
+  await changeFixMode(first.alex, "unlock_account", "off");
+  expect(await getFixMode(second.organizationId, "unlock_account")).toBe("auto");
 });

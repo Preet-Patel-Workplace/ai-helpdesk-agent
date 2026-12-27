@@ -1,12 +1,13 @@
 // The safety rules for fixes. These are plain "if" checks on purpose. The AI can
 // ask for a fix, but only this code decides whether it may run.
 
-import type { FixKind } from "./fix-options";
+import type { FixKind, FixMode } from "./fix-options";
 
 // What we know about a fix before it runs. All of it comes from the database and
 // the sign-in, never from what someone typed.
 export type FixFacts = {
   kind: FixKind;
+  mode: FixMode; // what the admin chose on the "Fix rules" page
   isForSelf: boolean;
   targetIsAdmin: boolean;
   hasWarningSigns: boolean;
@@ -16,11 +17,14 @@ export type FixFacts = {
 // Returns the reasons why IT staff have to approve this fix. An empty list means
 // that it can go ahead without approval.
 export function getApprovalReasons(facts: FixFacts): string[] {
+  const reasons: string[] = [];
+  if (facts.mode === "approval" && facts.kind !== "add_to_group") {
+    reasons.push("Your fix rules ask for approval");
+  }
   if (facts.kind === "clear_print_queue") {
-    return []; // low risk: nobody's account or access changes
+    return reasons; // low risk: nobody's account or access changes
   }
 
-  const reasons: string[] = [];
   if (facts.kind === "add_to_group") {
     reasons.push(facts.groupRisk); // giving access always needs approval
   }

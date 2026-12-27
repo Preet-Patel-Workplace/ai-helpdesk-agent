@@ -12,6 +12,9 @@ export const STATUSES = [
 ] as const;
 export type Status = (typeof STATUSES)[number];
 
+// Nobody has to do anything for these tickets anymore.
+export const CLOSED_STATUSES: Status[] = ["fixed", "solved"];
+
 export const STATUS_LABELS: Record<Status, string> = {
   checking: "Checking",
   needs_reply: "Needs a reply",

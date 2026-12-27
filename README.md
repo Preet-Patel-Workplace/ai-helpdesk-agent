@@ -1,20 +1,23 @@
 # AI IT helpdesk agent
 
+**An AI automation project.** It automates the everyday work of an IT helpdesk: sorting
+tickets, answering common questions, running safe fixes and handing over the rest.
+
 A web app where employees describe an IT problem and an AI agent answers it from
 the company's own guides, runs a safe fix, or hands it to a person. IT staff
 approve anything risky.
 
 **Live demo:** https://helpdesk-ai.preet-patel.dev (no account needed)
 
-This is a personal project, built in stages.
+This is a personal automation project, built in stages.
 
 | Stage | What it adds | Status |
 | --- | --- | --- |
 | 1. Foundation | Sign-in, three roles, demo, page layout | Done |
 | 2. Tickets and answers | Chat, ticket sorting, guide search, linked sources, queue | Done |
 | 3. Fixes and approvals | Four fixes, approval inbox, escalation | Done |
-| 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Next |
-| 5. Testing | 100 sample tickets, attack tests | Planned |
+| 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Done |
+| 5. Testing | 100 sample tickets, attack tests | Next |
 | 6. Launch | Own domain, video | Planned |
 
 Pages that belong to a later stage are empty for now.
@@ -39,6 +42,7 @@ src/
     layout/     Menus, logo, page titles
     ui/         Buttons, icons, messages
     admin/      Parts of the admin panel
+    dashboard/  The chart and number boxes
     tickets/    Parts of a ticket
     guides/     The form to write a guide
     fixes/      Approve buttons, the code form, the sample phone
@@ -97,6 +101,12 @@ for common phrases like "I am locked out".
 **Limits:** a person can send 30 messages an hour. All demo visitors together get 50
 AI replies a day, and a company gets 300. After that, basic mode takes over.
 
+**Spending limit:** an admin sets the most that the AI may cost in a month, $5 at first
+(Admin panel > Spending). `src/lib/spending.ts` adds the cost of every answer to a total
+for the month, and the agent checks it before it uses AI. All demo visitors together also
+share a limit of $3 a month (`DEMO_LIMIT_DOLLARS`), which a visitor can't change. An answer
+that has already started is finished, so set a limit in the Claude Console as well.
+
 ## How the fixes work
 
 Claude can only ask for a fix. Ordinary code in `src/lib/fixes` checks the rules and
@@ -108,6 +118,9 @@ decides what happens.
 | Clear a stuck print queue in your own office | Runs right away |
 | Reset your own password | Runs after you type a code from your phone |
 | Add someone to a group | Waits until IT staff approve it |
+
+An admin can change this on **Admin panel > Fix rules**: each fix runs by itself, needs
+approval, or is off. Adding someone to a group can never run by itself.
 
 These always need approval: a fix for another person (only IT staff can ask), a fix for
 an admin account, and a fix for an account with unusual tries to sign in.
@@ -123,6 +136,17 @@ demo company, never a real one. The code from the "phone" is shown on the ticket
 A company made with `create-company` has no simulated accounts, so the agent only
 answers from guides there. To connect a real system, change
 `src/lib/fixes/directory.ts`.
+
+## How the dashboard counts
+
+`src/lib/dashboard.ts` counts the tickets of the last eight weeks. Weeks start on Monday, in UTC.
+
+- **Solved without a person:** closed tickets that never went to IT staff and had no fix that
+  a person approved or rejected. A ticket is closed when it is fixed or marked as solved.
+- **Time to solve:** the median, so half of the tickets were faster.
+- **Cost per ticket:** the saved AI cost divided by the number of new tickets.
+
+A demo company starts with 64 made-up finished tickets, so there is something to see.
 
 ## Tests
 

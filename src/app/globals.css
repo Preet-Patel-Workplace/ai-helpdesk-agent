@@ -17,6 +17,8 @@
   --ready-ink: #0a5747;
   --problem: #fbe0da;
   --problem-ink: #8a1f0b;
+  --chart-agent: #007d63;
+  --chart-staff: #b5721a;
   --scroll-bar: #93aaa1;
   --scroll-bar-hover: #5f7a71;
 }
@@ -37,6 +39,8 @@
     --ready-ink: #b9f0df;
     --problem: #4b1a10;
     --problem-ink: #ffcabd;
+    --chart-agent: #1f9c80;
+    --chart-staff: #c27a1a;
     --scroll-bar: #3f665c;
     --scroll-bar-hover: #6c877e;
   }
@@ -57,6 +61,9 @@
   --color-ready-ink: var(--ready-ink);
   --color-problem: var(--problem);
   --color-problem-ink: var(--problem-ink);
+  /* Checked with a tool, so that colour-blind people can tell the two apart. */
+  --color-chart-agent: var(--chart-agent);
+  --color-chart-staff: var(--chart-staff);
 
   /* The dark green panels and lime buttons look the same in both modes. */
   --color-panel: #0b2b26;

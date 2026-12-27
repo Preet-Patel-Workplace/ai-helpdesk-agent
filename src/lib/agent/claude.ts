@@ -3,6 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type * as z from "zod";
+import { addSpending } from "@/lib/spending";
 
 // A small, cheap model sorts the tickets. A stronger one writes the answers.
 export const SORTING_MODEL = "claude-haiku-5-5";
@@ -34,6 +35,7 @@ export function isClaudeSetUp(): boolean {
 }
 
 type Question<T> = {
+  organizationId: string; // the company that the cost is counted for
   model: string;
   instructions: string; // written by us, always the same
   content: string; // the ticket, which can contain anything
@@ -46,31 +48,40 @@ export async function askClaude<T>(question: Question<T>): Promise<{ answer: T; 
   // The library reads the key from ANTHROPIC_API_KEY.
   const client = new Anthropic({ timeout: 20_000, maxRetries: 1 }); // 20 seconds
 
-  const response = await client.messages.parse({
+  const format = zodOutputFormat(question.answerFormat);
+  const response = await client.messages.create({
     model: question.model,
     max_tokens: 4000,
     system: question.instructions,
     messages: [{ role: "user", content: question.content }],
     output_config: {
       effort: "low", // answer quickly, these are short tasks
-      format: zodOutputFormat(question.answerFormat),
+      format: format,
     },
   });
 
-  // Other reasons are, for example, "refusal" or "max_tokens" (cut off).
-  if (response.stop_reason !== "end_turn" || response.parsed_output === null) {
-    throw new Error("Claude gave no usable answer: " + response.stop_reason);
-  }
-
+  // Count the cost before looking at the answer, because a bad answer costs money too.
   const inputTokens = response.usage.input_tokens;
   const outputTokens = response.usage.output_tokens;
+  const costMicros = getCostMicros(question.model, inputTokens, outputTokens);
+  await addSpending(question.organizationId, costMicros);
+
+  // Other reasons are, for example, "refusal" or "max_tokens" (cut off).
+  if (response.stop_reason !== "end_turn") {
+    throw new Error("Claude gave no usable answer: " + response.stop_reason);
+  }
+  const textBlock = response.content.find((block) => block.type === "text");
+  if (!textBlock) {
+    throw new Error("Claude gave an empty answer");
+  }
+
   return {
-    answer: response.parsed_output,
+    answer: format.parse(textBlock.text), // throws an error if a field is missing
     usage: {
       model: question.model,
       inputTokens: inputTokens,
       outputTokens: outputTokens,
-      costMicros: getCostMicros(question.model, inputTokens, outputTokens),
+      costMicros: costMicros,
     },
   };
 }

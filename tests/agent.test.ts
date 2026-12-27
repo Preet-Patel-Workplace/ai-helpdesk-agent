@@ -3,7 +3,7 @@
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { db, schema } from "@/db";
 import { getCostMicros } from "@/lib/agent/claude";
@@ -11,6 +11,7 @@ import { runAgent } from "@/lib/agent/run-agent";
 import { createDemoCompany, findDemoUserId } from "@/lib/demo";
 import { getRequestsOfTicket } from "@/lib/fixes/requests";
 import { addSampleGuides } from "@/lib/sample-data";
+import { addSpending, changeLimit, getMonth, getSpending, isUnderSpendingLimit } from "@/lib/spending";
 import { addEmployeeMessage, askForPerson, createTicket, getConversation, getTicket, type Viewer } from "@/lib/tickets";
 import { addPerson, makeCompany } from "./helpers";
 
@@ -297,4 +298,60 @@ test("Claude's note for IT staff is saved with the ticket", async () => {
     staffSummary: "The hinge is broken.",
     staffNextStep: "Check the warranty.",
   });
+});
+
+// ---------- The spending limit ----------
+
+test("the cost is counted, and at the limit the agent works without AI", async () => {
+  const maya = await makeEmployee();
+  const admin = { ...maya, name: "admin" };
+  const answered = { ...EMPTY_FIELDS, outcome: "answered", reply: "An add-in.", steps: ["Hold Ctrl."], guideNumbers: [1] };
+  answers = [{ json: SORTED }, { json: answered }];
+  await runAgent(await createTicket(maya, "Outlook crashes"));
+  expect(await getSpending(maya.organizationId)).toEqual({ spentMicros: 3150, limitDollars: 5 });
+
+  await changeLimit(admin, 0);
+  requests = [];
+  const ticket = await createTicket(maya, "My Outlook keeps crashing");
+  await runAgent(ticket);
+  expect(requests).toEqual([]);
+  expect((await getResult(maya, ticket.number)).ticket.status).toBe("answered"); // from the guide
+
+  // One cent below the limit it still works, and exactly at the limit it doesn't.
+  await changeLimit(admin, 1);
+  await addSpending(maya.organizationId, 990_000 - 3150);
+  expect(await isUnderSpendingLimit(maya.organizationId)).toBe(true);
+  await addSpending(maya.organizationId, 10_000);
+  expect(await isUnderSpendingLimit(maya.organizationId)).toBe(false);
+});
+
+test("an answer that can't be used is counted too", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const maya = await makeEmployee();
+  answers = [{ json: SORTED }, { json: {}, stopReason: "refusal" }];
+  await runAgent(await createTicket(maya, "My Outlook keeps crashing"));
+  expect((await getSpending(maya.organizationId)).spentMicros).toBe(3150);
+});
+
+test("the cost of last month doesn't count for this month", async () => {
+  const maya = await makeEmployee();
+  await db.insert(schema.aiSpending).values({ payer: maya.organizationId, month: "2020-01", costMicros: 9_000_000 });
+  expect((await getSpending(maya.organizationId)).spentMicros).toBe(0);
+  expect(await isUnderSpendingLimit(maya.organizationId)).toBe(true);
+});
+
+test("all demo companies share one limit that no visitor can raise", async () => {
+  const maya = await makeDemoEmployee();
+  const table = schema.aiSpending;
+  const isDemoTotal = and(eq(table.payer, "demo"), eq(table.month, getMonth(new Date())));
+  await addSpending(maya.organizationId, 1);
+  const [before] = await db.select().from(table).where(isDemoTotal);
+  expect(await isUnderSpendingLimit(maya.organizationId)).toBe(true);
+  try {
+    await db.update(table).set({ costMicros: 3_000_000 }).where(isDemoTotal);
+    await changeLimit(maya, 1000);
+    expect(await isUnderSpendingLimit(maya.organizationId)).toBe(false);
+  } finally {
+    await db.update(table).set({ costMicros: before.costMicros }).where(isDemoTotal);
+  }
 });

@@ -9,7 +9,8 @@ import { isUnderLimit } from "@/lib/rate-limit";
 import { hasRole } from "@/lib/roles";
 import type { Ticket } from "@/lib/tickets";
 import { type Account, findAccountByName, getAccount, getGroups, getPrinters, isInGroup } from "./directory";
-import type { FixKind } from "./fix-options";
+import type { FixKind, FixMode } from "./fix-options";
+import { getFixMode } from "./fix-rules";
 import { getApprovalReasons } from "./rules";
 import { getFixResult } from "./run-fix";
 import { hashCode } from "./reset-code";
@@ -48,8 +49,17 @@ export async function planFix(ticket: Ticket, wish: FixWish, reason: string): Pr
   if (!employee) {
     return null;
   }
+
+  const mode = await getFixMode(ticket.organizationId, wish.kind);
+  if (mode === "off") {
+    return passToPerson("I'm not allowed to do this fix here, so I'm passing your ticket to IT staff.", {
+      state: "done",
+      title: "Checked the fix rules",
+      detail: "This fix is turned off",
+    });
+  }
   if (wish.kind === "clear_print_queue") {
-    return planPrintQueue(ticket, employee, wish.printerName, reason);
+    return planPrintQueue(ticket, employee, wish.printerName, reason, mode);
   }
 
   // Whose account is it about?
@@ -88,12 +98,12 @@ export async function planFix(ticket: Ticket, wish: FixWish, reason: string): Pr
     : { state: "done", title: "Found the account of " + target.name, detail: "Your role can ask for other people" };
 
   if (wish.kind === "unlock_account") {
-    return planUnlock(request, target, isForSelf, ownerStep);
+    return planUnlock(request, target, isForSelf, ownerStep, mode);
   }
   if (wish.kind === "reset_password") {
-    return planReset(request, target, isForSelf, ownerStep);
+    return planReset(request, target, isForSelf, ownerStep, mode);
   }
-  return planGroup(request, target, isForSelf, wish.groupName);
+  return planGroup(request, target, isForSelf, wish.groupName, mode);
 }
 
 // The parts of a request that are the same for every fix about a person.
@@ -106,6 +116,7 @@ async function planUnlock(
   target: Account,
   isForSelf: boolean,
   ownerStep: AgentStep,
+  mode: FixMode,
 ): Promise<FixPlan> {
   if (!target.isLocked) {
     const whose = isForSelf ? "Your account" : `The account of ${target.name}`;
@@ -125,6 +136,7 @@ async function planUnlock(
 
   const reasons = getApprovalReasons({
     kind: "unlock_account",
+    mode: mode,
     isForSelf: isForSelf,
     targetIsAdmin: target.role === "admin",
     hasWarningSigns: target.hasWarningSigns,
@@ -143,10 +155,12 @@ async function planReset(
   target: Account,
   isForSelf: boolean,
   ownerStep: AgentStep,
+  mode: FixMode,
 ): Promise<FixPlan> {
   const request = { ...base, title: `Reset the password of ${target.name}` };
   const reasons = getApprovalReasons({
     kind: "reset_password",
+    mode: mode,
     isForSelf: isForSelf,
     targetIsAdmin: target.role === "admin",
     hasWarningSigns: target.hasWarningSigns,
@@ -185,6 +199,7 @@ async function planGroup(
   target: Account,
   isForSelf: boolean,
   groupName: string,
+  mode: FixMode,
 ): Promise<FixPlan> {
   const groups = await getGroups(base.organizationId);
   const group = groups.find((one) => one.name.toLowerCase() === groupName.toLowerCase());
@@ -226,6 +241,7 @@ async function planGroup(
   const request = { ...base, groupId: group.id, title: `Add ${target.name} to the ${group.name} group` };
   const reasons = getApprovalReasons({
     kind: "add_to_group",
+    mode: mode,
     isForSelf: isForSelf,
     targetIsAdmin: target.role === "admin",
     hasWarningSigns: target.hasWarningSigns,
@@ -243,6 +259,7 @@ async function planPrintQueue(
   employee: Account,
   printerName: string,
   reason: string,
+  mode: FixMode,
 ): Promise<FixPlan | null> {
   const printers = await getPrinters(ticket.organizationId);
   let printer = printers.find((one) => one.name.toLowerCase() === printerName.toLowerCase());
@@ -282,9 +299,23 @@ async function planPrintQueue(
     targetUserId: employee.userId,
     printerId: printer.id,
   };
-  return runNow(request, null, printer.name, [
-    { state: "done", title: `Checked ${printer.name}`, detail: `${jobs}, in your own office` },
-  ]);
+  const checkStep: AgentStep = {
+    state: "done",
+    title: `Checked ${printer.name}`,
+    detail: `${jobs}, in your own office`,
+  };
+  const reasons = getApprovalReasons({
+    kind: "clear_print_queue",
+    mode: mode,
+    isForSelf: true,
+    targetIsAdmin: false,
+    hasWarningSigns: false,
+    groupRisk: "",
+  });
+  if (reasons.length > 0) {
+    return askForApproval(request, reasons, [checkStep]);
+  }
+  return runNow(request, null, printer.name, [checkStep]);
 }
 
 // ---------- The possible endings ----------

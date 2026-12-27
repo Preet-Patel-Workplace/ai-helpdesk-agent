@@ -12,7 +12,7 @@ const SIGNED_IN_PAGES = [
   "/tickets",
   "/approvals",
   "/queue",
-  "/queue?status=solved", // empty list
+  "/queue?status=needs_reply", // empty list
   "/queue/1000", // the sample ticket, with a handover
   "/queue/999", // the sample request that waits for approval
   "/dashboard",
@@ -94,6 +94,13 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(page.getByText("Nothing is waiting for you")).toBeVisible();
       await expect(page.getByText(/Rejected by Alex/)).toBeVisible();
       await checkScreen(page, "decided requests", width);
+
+      // The spending page at its limit
+      await page.goto("/admin/spending");
+      await page.getByLabel("Limit in US dollars").fill("0");
+      await page.getByRole("button", { name: "Save limit" }).click();
+      await expect(page.getByText("The limit is reached")).toBeVisible();
+      await checkScreen(page, "limit reached", width);
 
       // An open dropdown
       await page.goto("/queue");
