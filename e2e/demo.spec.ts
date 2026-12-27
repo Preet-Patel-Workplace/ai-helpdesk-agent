@@ -125,3 +125,10 @@ test("the side menu fits on a small laptop without its own scroll bar", async ({
   const hiddenPixels = await page.locator("aside").evaluate((menu) => menu.scrollHeight - menu.clientHeight);
   expect(hiddenPixels).toBe(0);
 });
+
+test("Chrome shows our own slim scroll bar", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Safari and Firefox use their own scroll bars");
+  await page.goto("/");
+  const width = await page.evaluate(() => getComputedStyle(document.documentElement, "::-webkit-scrollbar").width);
+  expect(width).toBe("12px");
+});

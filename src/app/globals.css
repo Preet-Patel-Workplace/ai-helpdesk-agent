@@ -99,11 +99,11 @@
 
 /* Windows shows a wide grey scroll bar with arrows. This makes a slim, round one
    in our own colours, for the page and for everything that scrolls inside it.
-   - (pointer: fine) means a mouse. Phones already have a slim bar that hides itself.
-   - Only Safari knows "margin-trim", so "not" leaves Safari out. Macs hide their scroll
+   - "coarse" means a finger. Phones already have a slim bar that hides itself.
+   - Only Safari knows "-webkit-hyphens", so "not" leaves Safari out. Macs hide their scroll
      bar too, and in Safari a styled one makes the page count as 12 pixels narrower. */
-@media (pointer: fine) {
-  @supports not (margin-trim: block) {
+@media not (pointer: coarse) {
+  @supports not (-webkit-hyphens: none) {
     ::-webkit-scrollbar {
       width: 12px;
       height: 12px;
