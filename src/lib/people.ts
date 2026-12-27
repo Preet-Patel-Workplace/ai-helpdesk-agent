@@ -6,7 +6,7 @@ import { type Database, db, schema } from "@/db";
 import { addToLog } from "./activity-log";
 import { type Role, ROLE_LABELS } from "./roles";
 
-const { memberships, organizations, sessions, users } = schema;
+const { accessKeys, memberships, organizations, sessions, users } = schema;
 
 const INVITE_DAYS = 7;
 
@@ -34,6 +34,27 @@ function canSignIn() {
 }
 
 // ---------- Reading ----------
+
+// Returns a person whose access is on, or null. Everything the app allows depends on
+// this, so it is read from the database for every request. A change by an admin
+// then works right away.
+export async function getActivePerson(userId: string) {
+  const rows = await db
+    .select({
+      userId: users.id,
+      name: users.name,
+      role: memberships.role,
+      department: memberships.department,
+      organizationId: organizations.id,
+      organizationName: organizations.name,
+      isDemo: organizations.isDemo,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
+    .where(and(eq(memberships.userId, userId), eq(memberships.status, "active")));
+  return rows[0] ?? null;
+}
 
 export async function getPeople(organizationId: string) {
   const people = await db
@@ -198,6 +219,8 @@ export async function turnAccessOff(admin: Admin, membershipId: string) {
     await tx.update(memberships).set({ status: "off" }).where(eq(memberships.id, membershipId));
     // Deleting the sessions signs the person out on every device right away.
     await tx.delete(sessions).where(eq(sessions.userId, person.userId));
+    // Their AI apps are cut off too, also if access is turned on again later.
+    await tx.delete(accessKeys).where(eq(accessKeys.userId, person.userId));
     await addToLog(tx, {
       organizationId: admin.organizationId,
       actorId: admin.userId,

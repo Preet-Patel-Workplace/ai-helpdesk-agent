@@ -18,8 +18,8 @@ This is a personal automation project, built in stages.
 | 3. Fixes and approvals | Four fixes, approval inbox, escalation | Done |
 | 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Done |
 | 5. Ticket trace | Every step of the agent, with its reason, time and cost | Done |
-| 6. MCP | The four fixes as tools for other AI apps | Next |
-| 7. README | A diagram and a clearer explanation | Planned |
+| 6. MCP | The four fixes as tools for other AI apps | Done |
+| 7. README | A diagram and a clearer explanation | Next |
 | 8. Real AI test | 100 sample tickets with published results | Planned |
 | 9. Attack tests | Messages that try to trick the agent | Planned |
 | 10. Launch | Video and write-up | Planned |
@@ -31,6 +31,7 @@ This is a personal automation project, built in stages.
 - **PostgreSQL** for the data, with **Drizzle** to write the queries
 - **Claude** (Haiku 5.5 to sort tickets, Sonnet 5.6 to write answers)
 - **Better Auth** for signing in with an email link
+- **MCP** (Model Context Protocol), so that other AI apps can use the helpdesk
 - **Vitest** and **Playwright** for the tests
 
 ## Folders
@@ -39,6 +40,7 @@ This is a personal automation project, built in stages.
 src/
   app/          The pages. Each folder is an address, like app/sign-in
     (app)/      Pages that need a sign-in
+    api/mcp/    The address that other AI apps connect to
   actions/      Functions that run on the server when a form is sent
   components/   Parts of a page
     layout/     Menus, logo, page titles
@@ -48,9 +50,11 @@ src/
     tickets/    Parts of a ticket
     guides/     The form to write a guide
     fixes/      Approve buttons, the code form, the sample phone
+    connect/    The form to make an access key
   lib/          The rules of the app: roles, people, tickets, guides, email
     agent/      The AI agent, one file for each step
     fixes/      The four fixes, their safety rules and approvals
+    mcp/        The tools for other AI apps
   db/           Database tables and connection
 drizzle/        SQL files that create the tables
 scripts/        Commands to run by hand
@@ -156,6 +160,47 @@ demo company, never a real one. The code from the "phone" is shown on the ticket
 A company made with `create-company` has no simulated accounts, so the agent only
 answers from guides there. To connect a real system, change
 `src/lib/fixes/directory.ts`.
+
+## Use it from another AI app (MCP)
+
+MCP is a standard way for AI apps to use tools from other programs. With it, someone can
+write "unlock my account" in an app like Claude Code, and the helpdesk does it under its
+own rules.
+
+1. Open **AI apps** in the menu, type a name and create a key. This also works in the demo.
+2. Run the command that the page shows, for example:
+
+```bash
+claude mcp add --transport http helpdesk https://helpdesk-ai.preet-patel.dev/api/mcp \
+  --header "Authorization: Bearer helpdesk_..."
+```
+
+| Tool | What it does |
+| --- | --- |
+| `search_guides` | Finds how-to guides |
+| `open_ticket` | Reports any problem, and the agent answers it |
+| `check_ticket` | Shows the status of one of your own tickets |
+| `unlock_account`, `reset_password`, `add_to_group`, `clear_print_queue` | Ask for one of the four fixes |
+
+The code is short: `src/app/api/mcp/route.ts` checks the key, `src/lib/mcp/server.ts`
+describes the tools, and `src/lib/mcp/tools.ts` does the work.
+
+**The rules stay the same.** A key belongs to one person, and the app counts as that person.
+Every fix opens a ticket and goes through the same checks as the chat (`planFix`), so a
+group change still waits for IT staff.
+
+- An app can never approve a request. There is no tool for that.
+- The code for a password reset is typed on the website and never goes through the app.
+- An app sees only the tickets of its own person, also when that person is IT staff.
+- IT staff see on the Approvals page and in the trace which app sent a request.
+- A key works for 90 days. It stops right away when it is removed or when an admin turns
+  the person's access off. Only a scrambled version (a hash) is saved.
+- An app shares the limit of 30 messages an hour with the website, and can send 300
+  requests an hour in total.
+
+The app has to be able to send a key in a header. Claude Code, Cursor and VS Code can.
+Apps that only offer a sign-in window (OAuth), like most accounts on claude.ai, can't
+connect yet.
 
 ## How the dashboard counts
 

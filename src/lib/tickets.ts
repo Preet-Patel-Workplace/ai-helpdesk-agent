@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { addAgentMessage, saveSteps } from "./agent-message";
 import { cancelOpenRequests, closeOldRequests } from "./fixes/requests";
 import { getGuideTitles } from "./guides";
+import { isUnderLimit } from "./rate-limit";
 import { hasRole, type Role } from "./roles";
 import { type Category, CLOSED_STATUSES, getCategoriesOfTeam, type Priority, type Status, type Team } from "./ticket-options";
 
@@ -30,9 +31,19 @@ const AGENT_TIMEOUT_MINUTES = 2;
 
 const MAX_TITLE_LENGTH = 80;
 
+export const MAX_MESSAGE_LENGTH = 2000;
+const MESSAGES_PER_HOUR = 30;
+
+// Counts one message. The website and AI apps share this limit, so an app can't be
+// used to send more.
+export async function isUnderMessageLimit(userId: string): Promise<boolean> {
+  return isUnderLimit("message:" + userId, MESSAGES_PER_HOUR, 60);
+}
+
 // ---------- Creating ----------
 
-export async function createTicket(viewer: Viewer, text: string): Promise<Ticket> {
+// viaApp is the name of the AI app that opens the ticket for this person, if any.
+export async function createTicket(viewer: Viewer, text: string, viaApp = ""): Promise<Ticket> {
   return db.transaction(async (tx) => {
     // Adding 1 and reading the result in one query means that two tickets can
     // never get the same number.
@@ -55,6 +66,7 @@ export async function createTicket(viewer: Viewer, text: string): Promise<Ticket
         number: companies[0].number,
         employeeId: viewer.userId,
         title: title,
+        viaApp: viaApp,
       })
       .returning();
     await tx.insert(messages).values({

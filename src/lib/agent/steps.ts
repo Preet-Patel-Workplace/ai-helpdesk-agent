@@ -21,6 +21,19 @@ export function makeReadingStep(messageCount: number): TimedStep {
   });
 }
 
+// The ticket was opened by an AI app through MCP. The wish is only there when the app
+// asked for one fix directly.
+export function makeAppStep(appName: string, wish: FixWish | null): TimedStep {
+  return makeStep({
+    kind: "read",
+    state: "done",
+    title: "Got this from an AI app",
+    detail: appName,
+    reason: "The app used an access key, so it counts as the person who made the key, with the same rules.",
+    facts: wish ? getWishFacts(wish) : [],
+  });
+}
+
 // whyNoAi is null if the agent may use AI.
 export function makeModeStep(whyNoAi: string | null): TimedStep {
   return makeStep({

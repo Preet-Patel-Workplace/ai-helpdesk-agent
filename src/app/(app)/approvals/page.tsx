@@ -34,7 +34,7 @@ export default async function ApprovalsPage() {
         </EmptyState>
       )}
 
-      {waiting.map(({ request, ticketNumber, requesterName, requesterDepartment }) => {
+      {waiting.map(({ request, ticketNumber, viaApp, requesterName, requesterDepartment }) => {
         const problem = getDecisionProblem(request, user.userId);
         return (
           <article key={request.id} className="card flex flex-wrap items-center gap-x-7 gap-y-5">
@@ -53,6 +53,12 @@ export default async function ApprovalsPage() {
                   {requesterName}
                   {requesterDepartment && ", " + requesterDepartment}
                 </dd>
+                {viaApp && (
+                  <>
+                    <dt className="text-muted">Sent by</dt>
+                    <dd>AI app: {viaApp}</dd>
+                  </>
+                )}
                 <dt className="text-muted">Reason</dt>
                 <dd>{request.reason}</dd>
                 <dt className="text-muted">Why ask</dt>

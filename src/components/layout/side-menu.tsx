@@ -24,7 +24,7 @@ export function SideMenu({ items, name, roleLabel, isDemo }: SideMenuProps) {
   const pathname = usePathname();
 
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[236px] flex-none flex-col gap-6 panel-scroll overflow-y-auto bg-panel px-4 py-6 text-white md:flex short:gap-3 short:py-4">
+    <aside className="sticky top-0 hidden h-dvh w-[236px] flex-none flex-col gap-6 panel-scroll overflow-y-auto bg-panel px-4 py-6 text-white md:flex short:gap-3 short:py-3">
       <div className="px-2">
         <Logo />
       </div>
@@ -36,7 +36,7 @@ export function SideMenu({ items, name, roleLabel, isDemo }: SideMenuProps) {
               key={item.href}
               href={item.href}
               aria-current={isCurrent ? "page" : undefined}
-              className={`flex min-h-[46px] items-center gap-3 rounded-[14px] px-3.5 text-[15px] short:min-h-[36px] ${
+              className={`flex min-h-[46px] items-center gap-3 rounded-[14px] px-3.5 text-[15px] short:min-h-[34px] ${
                 isCurrent ? "bg-lime font-semibold text-panel" : "font-medium text-panel-muted hover:text-white"
               }`}
             >

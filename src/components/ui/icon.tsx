@@ -14,6 +14,7 @@ const PATHS = {
       <circle cx="9" cy="17" r="2.5" />
     </>
   ),
+  plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />,
   leave: <path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
   send: <path d="M12 19V5M6 11l6-6 6 6" />,

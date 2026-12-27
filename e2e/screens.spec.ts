@@ -20,6 +20,7 @@ const SIGNED_IN_PAGES = [
   "/dashboard",
   "/guides",
   "/guides/new",
+  "/connect",
   "/admin/people",
   "/admin/rules",
   "/admin/sign-in",
@@ -100,6 +101,14 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(page.getByText("Nothing is waiting for you")).toBeVisible();
       await expect(page.getByText(/Rejected by Alex/)).toBeVisible();
       await checkScreen(page, "decided requests", width);
+
+      // A new access key, with the long command to copy
+      await page.goto("/connect");
+      await page.getByLabel("Name of the app").fill("Claude on my laptop");
+      await page.getByRole("button", { name: "Create key" }).click();
+      await expect(page.getByRole("region", { name: "Your new key" })).toBeVisible();
+      await expect(page.getByText("Not used yet")).toBeVisible();
+      await checkScreen(page, "new key", width);
 
       // The spending page at its limit
       await page.goto("/admin/spending");

@@ -13,7 +13,7 @@ test("the three roles see different menus", () => {
   const staffPages = getMenu("it_staff").map((item) => item.href);
   const adminPages = getMenu("admin").map((item) => item.href);
 
-  expect(employeePages).toEqual(["/chat", "/tickets"]);
+  expect(employeePages).toEqual(["/chat", "/tickets", "/connect"]);
   expect(staffPages).toContain("/approvals");
   expect(staffPages).not.toContain("/admin");
   expect(adminPages).toContain("/admin");

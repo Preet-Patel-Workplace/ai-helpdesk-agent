@@ -124,6 +124,25 @@ export const memberships = pgTable(
   ],
 );
 
+/** A key lets an AI app act for one person through MCP. See lib/access-keys.ts. */
+export const accessKeys = pgTable(
+  "access_keys",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The name of the app, chosen by the person, like "Claude on my laptop". */
+    name: text().notNull(),
+    /** The key itself is never saved, only this scrambled version. */
+    keyHash: text().notNull().unique(),
+    expiresAt: when().notNull(),
+    lastUsedAt: when(),
+    createdAt: when().notNull().defaultNow(),
+  },
+  (t) => [index("access_keys_user_idx").on(t.userId)],
+);
+
 /** Permanent record of who did what. A database trigger blocks edits and deletes. */
 export const auditEvents = pgTable(
   "audit_events",
@@ -184,6 +203,8 @@ export const tickets = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     title: text().notNull(),
+    /** The name of the AI app that opened this ticket. Empty if the person did it here. */
+    viaApp: text().notNull().default(""),
     status: text({ enum: STATUSES }).notNull().default("checking"),
     category: text({ enum: CATEGORIES }).notNull().default("other"),
     priority: text({ enum: PRIORITIES }).notNull().default("normal"),

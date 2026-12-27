@@ -10,6 +10,7 @@ test("an employee sees only employee pages, even by typing the address", async (
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText([
     "Report a problem",
     "My tickets",
+    "AI apps",
   ]);
   for (const address of [...STAFF_PAGES, ...ADMIN_PAGES]) {
     await page.goto(address);
@@ -27,6 +28,7 @@ test("IT staff see the IT pages but not the admin panel", async ({ page }) => {
     "Guides",
     "Report a problem",
     "My tickets",
+    "AI apps",
   ]);
   for (const address of STAFF_PAGES) {
     await page.goto(address);
@@ -54,6 +56,7 @@ test("every link in the admin's menu and tabs opens its page", async ({ page }) 
     ["Guides", "/guides"],
     ["Report a problem", "/chat"],
     ["My tickets", "/tickets"],
+    ["AI apps", "/connect"],
     ["Admin panel", "/admin/people"],
   ]) {
     await menu.getByRole("link", { name }).click();
