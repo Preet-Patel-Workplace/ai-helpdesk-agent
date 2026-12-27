@@ -65,6 +65,7 @@ export async function getRequests(organizationId: string, statuses: FixStatus[],
     .select({
       request: fixRequests,
       ticketNumber: tickets.number,
+      viaApp: tickets.viaApp,
       requesterName: requesters.name,
       requesterDepartment: memberships.department,
     })

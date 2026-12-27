@@ -25,7 +25,7 @@ export function isRole(value: unknown): value is Role {
 
 // ---------- Menu ----------
 
-export type IconName = "chat" | "tickets" | "approvals" | "queue" | "dashboard" | "guides" | "admin";
+export type IconName = "chat" | "tickets" | "approvals" | "queue" | "dashboard" | "guides" | "admin" | "plug";
 
 export type MenuItem = {
   href: string;
@@ -40,13 +40,14 @@ const approvals: MenuItem = { href: "/approvals", label: "Approvals", shortLabel
 const queue: MenuItem = { href: "/queue", label: "Queue", shortLabel: "Queue", icon: "queue" };
 const dashboard: MenuItem = { href: "/dashboard", label: "Dashboard", shortLabel: "Dashboard", icon: "dashboard" };
 const guides: MenuItem = { href: "/guides", label: "Guides", shortLabel: "Guides", icon: "guides" };
+const connect: MenuItem = { href: "/connect", label: "AI apps", shortLabel: "AI apps", icon: "plug" };
 const admin: MenuItem = { href: "/admin", label: "Admin panel", shortLabel: "Admin", icon: "admin" };
 
 // The menu each role sees. On a phone, the first three show and the rest are under "More".
 const MENUS: Record<Role, MenuItem[]> = {
-  employee: [chat, tickets],
-  it_staff: [approvals, queue, dashboard, guides, chat, tickets],
-  admin: [admin, approvals, queue, dashboard, guides, chat, tickets],
+  employee: [chat, tickets, connect],
+  it_staff: [approvals, queue, dashboard, guides, chat, tickets, connect],
+  admin: [admin, approvals, queue, dashboard, guides, chat, tickets, connect],
 };
 
 export function getMenu(role: Role): MenuItem[] {
