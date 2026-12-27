@@ -14,7 +14,7 @@ import {
 } from "@/lib/ticket-options";
 
 const STATUS_OPTIONS: DropdownOption[] = [
-  { value: "open", label: "Not solved" },
+  { value: "open", label: "Open tickets" },
   { value: "all", label: "All tickets" },
   ...STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] })),
 ];

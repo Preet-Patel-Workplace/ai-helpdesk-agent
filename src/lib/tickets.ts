@@ -7,7 +7,7 @@ import { addAgentMessage } from "./agent-message";
 import { cancelOpenRequests, closeOldRequests } from "./fixes/requests";
 import { getGuideTitles } from "./guides";
 import { hasRole, type Role } from "./roles";
-import { type Category, getCategoriesOfTeam, type Priority, type Status, type Team } from "./ticket-options";
+import { type Category, CLOSED_STATUSES, getCategoriesOfTeam, type Priority, type Status, type Team } from "./ticket-options";
 
 const { agentSteps, messages, organizations, tickets, users } = schema;
 
@@ -91,7 +91,7 @@ export async function getQueue(organizationId: string, filters: QueueFilters) {
   await closeOldRequests(organizationId);
   const conditions = [eq(tickets.organizationId, organizationId)];
   if (filters.status === "open") {
-    conditions.push(ne(tickets.status, "solved"));
+    conditions.push(notInArray(tickets.status, CLOSED_STATUSES));
   } else if (filters.status !== "all") {
     conditions.push(eq(tickets.status, filters.status));
   }
