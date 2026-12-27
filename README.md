@@ -4,7 +4,7 @@ A web app where employees describe an IT problem and an AI agent answers it from
 the company's own guides, runs a safe fix, or hands it to a person. IT staff
 approve anything risky.
 
-**Live demo:** https://ai-helpdesk-agent-pi.vercel.app (no account needed)
+**Live demo:** https://helpdesk-ai.preet-patel.dev (no account needed)
 
 This is a personal project, built in stages.
 
