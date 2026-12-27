@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { FIX_KINDS, FIX_STATUSES } from "@/lib/fixes/fix-options";
+import { FIX_KINDS, FIX_MODES, FIX_STATUSES } from "@/lib/fixes/fix-options";
 import { CATEGORIES, PRIORITIES, STATUSES } from "@/lib/ticket-options";
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -31,6 +32,8 @@ export const organizations = pgTable(
     isDemo: boolean().notNull().default(false),
     /** The first ticket of a company gets the number after this one. */
     lastTicketNumber: integer().notNull().default(1000),
+    /** The most that the AI may cost in one month, in US dollars. 0 turns the AI off. */
+    aiLimitDollars: integer().notNull().default(5),
     createdAt: when().notNull().defaultNow(),
   },
   (t) => [index("organizations_demo_idx").on(t.createdAt).where(sql`${t.isDemo}`)],
@@ -243,6 +246,20 @@ export const agentSteps = pgTable(
   (t) => [index("agent_steps_ticket_idx").on(t.ticketId)],
 );
 
+/** What the AI cost in each month. Kept apart from the tickets, so the total stays right
+ *  when the sample company of a demo visitor is deleted. */
+export const aiSpending = pgTable(
+  "ai_spending",
+  {
+    /** A company id, or "demo" for all demo visitors together. */
+    payer: text().notNull(),
+    /** For example "2026-12". */
+    month: text().notNull(),
+    costMicros: bigint({ mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.payer, t.month] })],
+);
+
 // ---------- The simulated company: the accounts, groups and printers that fixes change ----------
 // Nothing here is a real account. A real company would connect its own system
 // instead, such as Microsoft Entra ID.
@@ -303,6 +320,20 @@ export const printers = pgTable(
     stuckJobs: integer().notNull().default(0),
   },
   (t) => [index("printers_organization_idx").on(t.organizationId)],
+);
+
+/** What the admin chose for each kind of fix. A fix without a row here uses the
+ *  normal rule from lib/fixes/fix-options.ts. */
+export const fixRules = pgTable(
+  "fix_rules",
+  {
+    organizationId: text()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    kind: text({ enum: FIX_KINDS }).notNull(),
+    mode: text({ enum: FIX_MODES }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.kind] })],
 );
 
 /** Every fix that the agent ran or asked for, with the decision. */
