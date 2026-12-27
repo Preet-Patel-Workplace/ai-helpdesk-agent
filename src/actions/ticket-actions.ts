@@ -8,24 +8,23 @@ import * as z from "zod";
 import type { FormResult } from "@/components/ui/form-message";
 import { runAgent } from "@/lib/agent/run-agent";
 import { requireRole } from "@/lib/current-user";
-import { isUnderLimit } from "@/lib/rate-limit";
 import {
   addEmployeeMessage,
   addStaffReply,
   askForPerson,
   createTicket,
   getTicket,
+  isUnderMessageLimit,
   markSolved,
+  MAX_MESSAGE_LENGTH,
   type Ticket,
   TicketError,
 } from "@/lib/tickets";
 
-const MESSAGES_PER_HOUR = 30;
-
 const messageFormat = z
   .string()
   .transform((text) => text.replaceAll("\0", "").trim()) // PostgreSQL can't store \0
-  .pipe(z.string().min(1).max(2000));
+  .pipe(z.string().min(1).max(MAX_MESSAGE_LENGTH));
 
 // Checks the text and the hourly limit. Returns the text, or an error to show.
 async function readMessage(form: FormData, userId: string): Promise<{ text: string; error?: string }> {
@@ -33,7 +32,7 @@ async function readMessage(form: FormData, userId: string): Promise<{ text: stri
   if (!result.success) {
     return { text: "", error: "Write a message of up to 2,000 characters." };
   }
-  if (!(await isUnderLimit("message:" + userId, MESSAGES_PER_HOUR, 60))) {
+  if (!(await isUnderMessageLimit(userId))) {
     return { text: "", error: "You have sent a lot of messages. Wait an hour, then try again." };
   }
   return { text: result.data };

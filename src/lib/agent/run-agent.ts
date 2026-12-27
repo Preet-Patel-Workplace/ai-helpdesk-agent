@@ -10,7 +10,8 @@ import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDurations, AGENT_NAME, type AgentStep, saveSteps, type TimedStep } from "@/lib/agent-message";
 import { getAccount, getGroups, getPrinters } from "@/lib/fixes/directory";
-import { type FixPlan, planFix } from "@/lib/fixes/plan-fix";
+import { FIX_LABELS, type FixKind } from "@/lib/fixes/fix-options";
+import { type FixPlan, type FixWish, planFix } from "@/lib/fixes/plan-fix";
 import { savePlannedFix } from "@/lib/fixes/requests";
 import { searchGuides } from "@/lib/guides";
 import { isUnderLimit } from "@/lib/rate-limit";
@@ -24,6 +25,7 @@ import { sortTicket } from "./sort-ticket";
 import {
   makeAiProblemStep,
   makeAnswerStep,
+  makeAppStep,
   makeBasicChoiceStep,
   makeChoiceStep,
   makeModeStep,
@@ -54,6 +56,14 @@ const STATUS_AFTER: Record<Answer["outcome"] | FixPlan["outcome"], Status> = {
   waiting: "waiting_approval",
 };
 
+// The category of a ticket when an app asks for a fix directly.
+const FIX_CATEGORIES: Record<FixKind, Category> = {
+  unlock_account: "account",
+  reset_password: "account",
+  add_to_group: "access",
+  clear_print_queue: "printer",
+};
+
 // Everything the agent found out before it is saved.
 type Result = {
   title: string;
@@ -71,6 +81,9 @@ export async function runAgent(ticket: Ticket) {
     .where(eq(messages.ticketId, ticket.id))
     .orderBy(asc(messages.id));
   const steps = [makeReadingStep(history.length)];
+  if (ticket.viaApp !== "" && history.length === 1) {
+    steps.push(makeAppStep(ticket.viaApp, null));
+  }
 
   const whyNoAi = await getReasonWithoutAi(ticket.organizationId);
   steps.push(makeModeStep(whyNoAi));
@@ -100,6 +113,36 @@ export async function runAgent(ticket: Ticket) {
 
   const allSteps = addDurations([...steps, ...result.steps], startedAt);
   await saveResult(ticket, result, allSteps);
+}
+
+// An AI app asked for one fix directly (see lib/mcp). There is no text to understand, so
+// this needs no AI. The rules are the same: planFix decides if the fix may run.
+export async function runRequestedFix(ticket: Ticket, wish: FixWish, text: string, reason: string) {
+  const startedAt = Date.now();
+  const steps = [makeAppStep(ticket.viaApp, wish)];
+
+  let answer: Answer | FixPlan;
+  const plan = await planFix(ticket, wish, reason);
+  if (plan) {
+    steps.push(...plan.trail);
+    answer = plan;
+  } else {
+    // There is nothing to fix, so show the best guide or ask a person.
+    const guides = await searchGuides(ticket.organizationId, text);
+    steps.push(makeSearchStep(guides, ""));
+    const basic = writeBasicAnswer(guides, true);
+    steps.push(makeAnswerStep(basic.answer, guides, basic.reason));
+    answer = basic.answer;
+  }
+
+  const result: Result = {
+    title: plan?.request?.title ?? FIX_LABELS[wish.kind].name,
+    category: FIX_CATEGORIES[wish.kind],
+    priority: ticket.priority,
+    answer: answer,
+    steps: steps,
+  };
+  await saveResult(ticket, result, addDurations(steps, startedAt));
 }
 
 // Returns null if the agent may use AI, or the reason why not.
