@@ -64,6 +64,7 @@ How to write:
 - staffSummary and staffNextStep: only for the outcome "person", otherwise empty. They are for IT staff, not the employee. Give the problem in one or two sentences, and one thing to do or check first.`;
 
 export async function writeAnswer(
+  organizationId: string,
   conversation: string,
   guides: Guide[],
   fixChoices: FixChoices | null, // null if this company has no fixes
@@ -79,6 +80,7 @@ export async function writeAnswer(
   const fixes = fixChoices ? { kinds: FIX_KINDS, ...fixChoices } : "None. Don't choose the outcome fix.";
 
   const { answer, usage } = await askClaude({
+    organizationId: organizationId,
     model: ANSWER_MODEL,
     instructions: INSTRUCTIONS,
     content: `Conversation:\n${conversation}\n\nGuides:\n${JSON.stringify(numberedGuides)}\n\nFixes:\n${JSON.stringify(fixes)}`,

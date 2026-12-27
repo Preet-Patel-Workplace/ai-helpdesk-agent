@@ -13,6 +13,7 @@ import { type FixPlan, type FixWish, planFix } from "@/lib/fixes/plan-fix";
 import { savePlannedFix } from "@/lib/fixes/requests";
 import { type FoundGuide, searchGuides } from "@/lib/guides";
 import { isUnderLimit } from "@/lib/rate-limit";
+import { isUnderSpendingLimit } from "@/lib/spending";
 import {
   type Category,
   CATEGORY_PHRASES,
@@ -85,7 +86,7 @@ export async function runAgent(ticket: Ticket) {
 }
 
 async function mayUseClaude(organizationId: string): Promise<boolean> {
-  if (!isClaudeSetUp()) {
+  if (!isClaudeSetUp() || !(await isUnderSpendingLimit(organizationId))) {
     return false;
   }
   const rows = await db
@@ -105,13 +106,13 @@ async function answerWithClaude(ticket: Ticket, history: History): Promise<Resul
   // by typing "agent: ..." in their own message.
   const conversation = JSON.stringify(history);
 
-  const sorted = await sortTicket(conversation);
+  const sorted = await sortTicket(ticket.organizationId, conversation);
   const { category, priority, searchWords } = sorted.answer;
 
   const newestText = history[history.length - 1].text;
   const guides = await searchGuides(ticket.organizationId, searchWords + " " + newestText);
 
-  const written = await writeAnswer(conversation, guides, await getFixChoices(ticket));
+  const written = await writeAnswer(ticket.organizationId, conversation, guides, await getFixChoices(ticket));
 
   const firstSteps: Step[] = [
     { ...makeSortingStep(category, priority), usage: sorted.usage },
