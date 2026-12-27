@@ -42,7 +42,7 @@ export function PhoneMenu({ items, name, roleLabel, isDemo }: PhoneMenuProps) {
       }}
     >
       {isOpen && (
-        <div id="more-menu" className="max-h-[70dvh] overflow-y-auto border-b border-panel-raised px-4 py-4">
+        <div id="more-menu" className="panel-scroll max-h-[70dvh] overflow-y-auto border-b border-panel-raised px-4 py-4">
           <p className="px-3.5 pb-2 text-sm text-panel-muted">
             {name}, {roleLabel}
           </p>

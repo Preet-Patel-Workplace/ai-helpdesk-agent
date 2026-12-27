@@ -17,6 +17,8 @@
   --ready-ink: #0a5747;
   --problem: #fbe0da;
   --problem-ink: #8a1f0b;
+  --scroll-bar: #93aaa1;
+  --scroll-bar-hover: #5f7a71;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -35,6 +37,8 @@
     --ready-ink: #b9f0df;
     --problem: #4b1a10;
     --problem-ink: #ffcabd;
+    --scroll-bar: #3f665c;
+    --scroll-bar-hover: #6c877e;
   }
 }
 
@@ -68,6 +72,10 @@
   --font-display: var(--font-bricolage), var(--font-geist), sans-serif;
 }
 
+/* "short:" is for a low window, like a small laptop. The side menu then uses less
+   space, so that everything fits without scrolling. */
+@custom-variant short (@media (max-height: 800px));
+
 /* ---------- Styles for every page ---------- */
 
 @layer base {
@@ -85,6 +93,50 @@
     outline: 3px solid var(--color-amber);
     outline-offset: 2px;
   }
+}
+
+/* ---------- Scroll bars ---------- */
+
+/* Windows shows a wide grey scroll bar with arrows. This makes a slim, round one
+   in our own colours, for the page and for everything that scrolls inside it.
+   - "coarse" means a finger. Phones already have a slim bar that hides itself.
+   - Only Safari knows "-webkit-hyphens", so "not" leaves Safari out. Macs hide their scroll
+     bar too, and in Safari a styled one makes the page count as 12 pixels narrower. */
+@media not (pointer: coarse) {
+  @supports not (-webkit-hyphens: none) {
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      /* The see-through border makes the bar look slimmer than the area you can grab. */
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background-color: var(--scroll-bar);
+      background-clip: content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scroll-bar-hover);
+    }
+  }
+}
+
+/* Firefox doesn't know the rules above. It has its own, simpler setting. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-bar) transparent;
+  }
+}
+
+/* For the dark green menus, which look the same in light and dark mode. */
+@utility panel-scroll {
+  --scroll-bar: #2f5d53;
+  --scroll-bar-hover: var(--color-panel-line);
 }
 
 /* ---------- Two styles used in many places ---------- */

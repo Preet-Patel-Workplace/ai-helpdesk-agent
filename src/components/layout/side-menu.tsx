@@ -24,11 +24,11 @@ export function SideMenu({ items, name, roleLabel, isDemo }: SideMenuProps) {
   const pathname = usePathname();
 
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[236px] flex-none flex-col gap-6 overflow-y-auto bg-panel px-4 py-6 text-white md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-[236px] flex-none flex-col gap-6 panel-scroll overflow-y-auto bg-panel px-4 py-6 text-white md:flex short:gap-3 short:py-4">
       <div className="px-2">
         <Logo />
       </div>
-      <nav aria-label="Main" className="flex flex-col gap-1.5">
+      <nav aria-label="Main" className="flex flex-col gap-1.5 short:gap-0.5">
         {items.map((item) => {
           const isCurrent = pathname.startsWith(item.href);
           return (
@@ -36,7 +36,7 @@ export function SideMenu({ items, name, roleLabel, isDemo }: SideMenuProps) {
               key={item.href}
               href={item.href}
               aria-current={isCurrent ? "page" : undefined}
-              className={`flex min-h-[46px] items-center gap-3 rounded-[14px] px-3.5 text-[15px] ${
+              className={`flex min-h-[46px] items-center gap-3 rounded-[14px] px-3.5 text-[15px] short:min-h-[36px] ${
                 isCurrent ? "bg-lime font-semibold text-panel" : "font-medium text-panel-muted hover:text-white"
               }`}
             >
@@ -46,7 +46,7 @@ export function SideMenu({ items, name, roleLabel, isDemo }: SideMenuProps) {
           );
         })}
       </nav>
-      <div className="mt-auto flex flex-col gap-4">
+      <div className="mt-auto flex flex-col gap-4 short:gap-2">
         <AccountButtons isDemo={isDemo} />
         <div className="flex items-center gap-3 px-2 text-sm">
           <span
