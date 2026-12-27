@@ -17,10 +17,12 @@ This is a personal automation project, built in stages.
 | 2. Tickets and answers | Chat, ticket sorting, guide search, linked sources, queue | Done |
 | 3. Fixes and approvals | Four fixes, approval inbox, escalation | Done |
 | 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Done |
-| 5. Testing | 100 sample tickets, attack tests | Next |
-| 6. Launch | Own domain, video | Planned |
-
-Pages that belong to a later stage are empty for now.
+| 5. Ticket trace | Every step of the agent, with its reason, time and cost | Done |
+| 6. MCP | The four fixes as tools for other AI apps | Next |
+| 7. README | A diagram and a clearer explanation | Planned |
+| 8. Real AI test | 100 sample tickets with published results | Planned |
+| 9. Attack tests | Messages that try to trick the agent | Planned |
+| 10. Launch | Video and write-up | Planned |
 
 ## Technologies
 
@@ -98,7 +100,25 @@ looks for words in the message and shows the best guide as it is written. If no 
 clearly fits, the ticket goes to IT staff. The four fixes also work in basic mode, but only
 for common phrases like "I am locked out".
 
-**Limits:** a person can send 30 messages an hour. All demo visitors together get 50
+## The trace of a ticket
+
+IT staff can open **See every step of the agent, and why** on any ticket. The page shows
+the whole history: what the agent read, what it decided, what it did, and what people did.
+Each step has a short reason, the facts behind it, how long it took and what the AI cost.
+
+- `src/lib/agent/steps.ts` and `src/lib/fixes/plan-fix.ts` describe each step.
+- `src/lib/agent-message.ts` measures the time and saves the steps in the `agent_steps` table.
+- `src/lib/trace.ts` puts messages and steps in one list for the page.
+
+With AI, Claude writes the reason itself, and the page shows it as a quote. It is what the
+AI says about its choice, not a proof. All other reasons come from the rules in the code.
+If Claude fails halfway, the trace shows how far it came, what that cost, and that basic
+mode took over. The employee sees a shorter version, and the code for a password reset is
+never saved in a trace.
+
+## Limits
+
+**Messages:** a person can send 30 messages an hour. All demo visitors together get 50
 AI replies a day, and a company gets 300. After that, basic mode takes over.
 
 **Spending limit:** an admin sets the most that the AI may cost in a month, $5 at first
