@@ -3,14 +3,17 @@
 import { type Database, schema } from "@/db";
 import { addAgentMessage } from "./agent-message";
 import { APPROVAL_HOURS } from "./fixes/plan-fix";
+import { SAMPLE_FACT } from "./sample-data";
 
 const { directoryAccounts, directoryGroupMembers, directoryGroups, fixRequests, messages, printers, tickets } = schema;
+
+const SAMPLE_RISK = "Allows sign-in from outside the office";
 
 const SAMPLE_GROUPS = [
   { name: "Finance drive", keyword: "finance", risk: "Opens 1,280 shared files to read and edit" },
   { name: "Sales drive", keyword: "sales", risk: "Opens 640 customer files to read and edit" },
   { name: "HR drive", keyword: "hr", risk: "Opens private files about staff" },
-  { name: "VPN", keyword: "vpn", risk: "Allows sign-in from outside the office" },
+  { name: "VPN", keyword: "vpn", risk: SAMPLE_RISK },
 ];
 
 const SAMPLE_PRINTERS = [
@@ -74,9 +77,29 @@ export async function addSampleApproval(
     ticketId,
     "I sent your request to IT staff. You will see the answer here when they decide.",
     [
-      { state: "done", title: "Sorted as an access request", detail: "Normal priority, Accounts team" },
-      { state: "done", title: "Checked the access rules", detail: "VPN always needs approval" },
-      { state: "waiting", title: "Asked IT staff", detail: "Nothing changes until someone approves" },
+      {
+        kind: "decide",
+        state: "done",
+        title: "Sorted as an access request",
+        detail: "Normal priority, Accounts team",
+        reason: 'The message contains "access".',
+        facts: [SAMPLE_FACT],
+      },
+      {
+        kind: "decide",
+        state: "done",
+        title: "Checked the access rules",
+        detail: "VPN always needs approval",
+        reason: SAMPLE_RISK + ".",
+        facts: ["Fix rule: Needs approval", "Own account: yes", "Admin account: no", "Unusual tries to sign in: no"],
+      },
+      {
+        kind: "act",
+        state: "waiting",
+        title: "Asked IT staff",
+        detail: "Nothing changes until someone approves",
+        reason: SAMPLE_RISK + ".",
+      },
     ],
   );
   await database.insert(fixRequests).values({
@@ -86,7 +109,7 @@ export async function addSampleApproval(
     status: "waiting",
     title: `Add ${employeeName} to the VPN group`,
     reason: text,
-    risk: "Allows sign-in from outside the office",
+    risk: SAMPLE_RISK,
     requestedById: employeeId,
     targetUserId: employeeId,
     groupId: vpnGroupId,

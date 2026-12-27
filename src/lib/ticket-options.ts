@@ -1,4 +1,4 @@
-// The fixed choices for a ticket: status, category and priority, and the words
+// The fixed choices for a ticket: status, category, priority and kind of step, and the words
 // shown for each one. Pages, the database and the agent all use these lists.
 
 export const STATUSES = [
@@ -94,6 +94,18 @@ export function getTeam(category: Category): Team {
 export function getCategoriesOfTeam(team: Team): Category[] {
   return CATEGORIES.filter((category) => TEAM_OF_CATEGORY[category] === team);
 }
+
+// ---------- Steps of the agent ----------
+
+export const STEP_KINDS = ["read", "decide", "act", "person"] as const;
+export type StepKind = (typeof STEP_KINDS)[number];
+
+export const STEP_KIND_LABELS: Record<StepKind, string> = {
+  read: "Read",
+  decide: "Decided",
+  act: "Did",
+  person: "Person", // a person did this, not the agent
+};
 
 // ---------- Ticket numbers ----------
 

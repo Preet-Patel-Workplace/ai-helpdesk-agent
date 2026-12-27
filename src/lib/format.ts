@@ -11,6 +11,14 @@ export function formatCost(costMicros: number): string {
   return "$" + dollars.toFixed(digits);
 }
 
+// For the steps of the agent. Example: 1240 milliseconds becomes "1.2 s".
+export function formatMilliseconds(ms: number): string {
+  if (ms < 1) {
+    return "under 1 ms";
+  }
+  return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " s";
+}
+
 // Example: 95 minutes becomes "1.6 hours".
 export function formatDuration(minutes: number): string {
   if (minutes < 1) {

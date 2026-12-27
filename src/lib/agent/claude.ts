@@ -30,6 +30,16 @@ export function getCostMicros(model: string, inputTokens: number, outputTokens: 
   return Math.round(inputTokens * price.input + outputTokens * price.output);
 }
 
+// Claude answered, but the answer can't be used. It still cost money.
+export class UnusableAnswerError extends Error {
+  usage: Usage;
+
+  constructor(message: string, usage: Usage) {
+    super(message);
+    this.usage = usage;
+  }
+}
+
 export function isClaudeSetUp(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
@@ -65,23 +75,20 @@ export async function askClaude<T>(question: Question<T>): Promise<{ answer: T; 
   const outputTokens = response.usage.output_tokens;
   const costMicros = getCostMicros(question.model, inputTokens, outputTokens);
   await addSpending(question.organizationId, costMicros);
+  const usage: Usage = { model: question.model, inputTokens, outputTokens, costMicros };
 
   // Other reasons are, for example, "refusal" or "max_tokens" (cut off).
   if (response.stop_reason !== "end_turn") {
-    throw new Error("Claude gave no usable answer: " + response.stop_reason);
+    throw new UnusableAnswerError(`The AI stopped before it gave an answer (${response.stop_reason}).`, usage);
   }
   const textBlock = response.content.find((block) => block.type === "text");
   if (!textBlock) {
-    throw new Error("Claude gave an empty answer");
+    throw new UnusableAnswerError("The AI gave an empty answer.", usage);
   }
 
-  return {
-    answer: format.parse(textBlock.text), // throws an error if a field is missing
-    usage: {
-      model: question.model,
-      inputTokens: inputTokens,
-      outputTokens: outputTokens,
-      costMicros: costMicros,
-    },
-  };
+  try {
+    return { answer: format.parse(textBlock.text), usage: usage };
+  } catch {
+    throw new UnusableAnswerError("The AI left out a part of its answer.", usage);
+  }
 }

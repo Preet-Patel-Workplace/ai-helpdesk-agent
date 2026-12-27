@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { FIX_KINDS, FIX_MODES, FIX_STATUSES } from "@/lib/fixes/fix-options";
-import { CATEGORIES, PRIORITIES, STATUSES } from "@/lib/ticket-options";
+import { CATEGORIES, PRIORITIES, STATUSES, STEP_KINDS } from "@/lib/ticket-options";
 import {
   bigint,
   boolean,
@@ -222,7 +222,7 @@ export const messages = pgTable(
   (t) => [index("messages_ticket_idx").on(t.ticketId)],
 );
 
-/** What the agent did before each reply, and what it cost. */
+/** What the agent did before each reply, and what it cost. The trace page shows all of it. */
 export const agentSteps = pgTable(
   "agent_steps",
   {
@@ -230,11 +230,22 @@ export const agentSteps = pgTable(
     ticketId: text()
       .notNull()
       .references(() => tickets.id, { onDelete: "cascade" }),
-    /** Empty if the reply was thrown away, for example because a person took over. */
+    /** Empty if the reply was thrown away, for example because a person took over. Also
+     *  empty for a person's action without a message, like "Marked as solved". */
     messageId: integer().references(() => messages.id, { onDelete: "cascade" }),
     state: text({ enum: ["done", "waiting"] }).notNull(),
     title: text().notNull(),
     detail: text().notNull(),
+    /** Empty only for steps that were saved before the trace page existed. */
+    kind: text({ enum: STEP_KINDS }),
+    /** Why the agent did this. This and the facts are only for IT staff. */
+    reason: text().notNull().default(""),
+    /** What the agent looked at, like "Wrong passwords: 5". */
+    facts: text().array().notNull().default([]),
+    /** The employee doesn't see this step at all. */
+    isStaffOnly: boolean().notNull().default(false),
+    /** How long the step took. Empty if it wasn't measured. */
+    durationMs: integer(),
     /** The next four are only filled in when the step used an AI model. */
     model: text(),
     inputTokens: integer().notNull().default(0),

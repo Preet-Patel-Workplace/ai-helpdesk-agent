@@ -15,6 +15,8 @@ const SIGNED_IN_PAGES = [
   "/queue?status=needs_reply", // empty list
   "/queue/1000", // the sample ticket, with a handover
   "/queue/999", // the sample request that waits for approval
+  "/queue/1000/trace",
+  "/queue/998/trace", // a finished sample ticket, with AI costs
   "/dashboard",
   "/guides",
   "/guides/new",
@@ -70,6 +72,10 @@ for (const colorScheme of ["light", "dark"] as const) {
       // A ticket with an answer, the guide behind it, and the form to change it
       await reportProblem(page, "My Outlook keeps crashing");
       await checkScreen(page, "ticket", width);
+      await page.getByRole("link", { name: "See every step of the agent" }).click();
+      await expect(page.getByRole("region", { name: "Summary" })).toBeVisible();
+      await checkScreen(page, "trace", width);
+      await page.getByRole("link", { name: "Back to the ticket" }).click();
       await page.getByRole("link", { name: "Outlook closes on start" }).click();
       await expect(page.getByRole("link", { name: "Change this guide" })).toBeVisible();
       await checkScreen(page, "guide", width);

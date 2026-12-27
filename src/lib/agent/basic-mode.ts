@@ -18,35 +18,55 @@ const CATEGORY_WORDS: { category: Category; words: string[] }[] = [
   { category: "software", words: ["install", "software", "program", "teams", "excel", "word"] },
 ];
 
-export function guessCategory(text: string): Category {
+export function guessCategory(text: string): { category: Category; reason: string } {
   const lowerText = text.toLowerCase();
   for (const line of CATEGORY_WORDS) {
-    if (line.words.some((word) => lowerText.includes(word))) {
-      return line.category;
+    const foundWord = line.words.find((word) => lowerText.includes(word));
+    if (foundWord) {
+      return { category: line.category, reason: `The message contains "${foundWord}".` };
     }
   }
-  return "other";
+  return { category: "other", reason: "The message contains none of the words that basic mode knows." };
 }
 
 // One matching word can be a coincidence, so we ask for two.
 const MIN_TITLE_MATCHES = 2;
 
-export function writeBasicAnswer(guides: FoundGuide[], isFirstMessage: boolean): Answer {
+export function writeBasicAnswer(
+  guides: FoundGuide[],
+  isFirstMessage: boolean,
+): { answer: Answer; reason: string } {
   const bestGuide = guides[0];
 
-  // Without AI we can't understand a follow-up message, so a person reads it.
-  if (!isFirstMessage || !bestGuide || bestGuide.titleMatches < MIN_TITLE_MATCHES) {
+  // Why a person is needed. It stays empty if the best guide is good enough.
+  let whyPerson = "";
+  if (!isFirstMessage) {
+    whyPerson = "Without AI, the agent can't understand a follow-up message, so a person reads it.";
+  } else if (!bestGuide) {
+    whyPerson = "No guide has any of the words in the message.";
+  } else if (bestGuide.titleMatches < MIN_TITLE_MATCHES) {
+    whyPerson = `No guide clearly fits. The best one is "${bestGuide.title}", and fewer than ${MIN_TITLE_MATCHES} words match its title or keywords.`;
+  }
+
+  if (whyPerson !== "") {
     return {
-      outcome: "person",
-      reply: "I couldn't find a guide that clearly fits, so I'm passing your ticket to IT staff. They will reply here.",
-      steps: [],
-      guideIds: [],
+      answer: {
+        outcome: "person",
+        reply:
+          "I couldn't find a guide that clearly fits, so I'm passing your ticket to IT staff. They will reply here.",
+        steps: [],
+        guideIds: [],
+      },
+      reason: whyPerson,
     };
   }
   return {
-    outcome: "answered",
-    reply: bestGuide.description,
-    steps: bestGuide.steps,
-    guideIds: [bestGuide.id],
+    answer: {
+      outcome: "answered",
+      reply: bestGuide.description,
+      steps: bestGuide.steps,
+      guideIds: [bestGuide.id],
+    },
+    reason: `It is the best match, and ${bestGuide.titleMatches} words match its title or keywords. At least ${MIN_TITLE_MATCHES} are needed.`,
   };
 }

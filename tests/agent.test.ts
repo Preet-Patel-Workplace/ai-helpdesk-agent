@@ -13,6 +13,7 @@ import { getRequestsOfTicket } from "@/lib/fixes/requests";
 import { addSampleGuides } from "@/lib/sample-data";
 import { addSpending, changeLimit, getMonth, getSpending, isUnderSpendingLimit } from "@/lib/spending";
 import { addEmployeeMessage, askForPerson, createTicket, getConversation, getTicket, type Viewer } from "@/lib/tickets";
+import { getTrace } from "@/lib/trace";
 import { addPerson, makeCompany } from "./helpers";
 
 type FakeAnswer = {
@@ -68,6 +69,7 @@ beforeEach(() => {
 });
 
 const SORTED = {
+  reason: "Outlook closes, but webmail still works.",
   title: "Outlook crashes on opening",
   category: "email",
   priority: "high",
@@ -76,6 +78,7 @@ const SORTED = {
 
 // The fields that Claude always sends, also when they are not needed.
 const EMPTY_FIELDS = {
+  reason: "Guide 1 is about this problem.",
   fix: { kind: "none", personName: "", groupName: "", printerName: "" },
   staffSummary: "",
   staffNextStep: "",
@@ -298,6 +301,67 @@ test("Claude's note for IT staff is saved with the ticket", async () => {
     staffSummary: "The hinge is broken.",
     staffNextStep: "Check the warranty.",
   });
+});
+
+// ---------- The trace ----------
+
+test("the trace has the AI's own reasons, and the words it searched for", async () => {
+  const maya = await makeEmployee();
+  answers = [
+    { json: SORTED },
+    { json: { ...EMPTY_FIELDS, reason: "x".repeat(500), outcome: "answered", reply: "An add-in.", steps: [], guideNumbers: [1] } },
+  ];
+  const ticket = await createTicket(maya, "It keeps closing by itself");
+  await runAgent(ticket);
+  const { entries, summary } = await getTrace((await getTicket(maya, ticket.number))!);
+  const steps = entries[1].steps;
+  expect(steps.map((step) => step.title)).toEqual([
+    "Read the ticket",
+    "Chose to use AI",
+    "Sorted as an email problem",
+    "Searched the guides",
+    "Found a guide that fits",
+  ]);
+  expect(steps[2]).toMatchObject({ reason: `The AI wrote: "${SORTED.reason}"`, model: "claude-haiku-5-5", costMicros: 150 });
+  expect(steps[3].facts[0]).toContain(SORTED.searchWords);
+  expect(steps[4].reason.length).toBeLessThan(330); // a long reason is cut
+  expect(summary).toMatchObject({ usedAi: true, costMicros: 3150 });
+});
+
+test("when Claude fails halfway, the trace shows how far it came and what it cost", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const maya = await makeEmployee();
+  answers = [{ json: SORTED }, { json: {}, stopReason: "refusal" }];
+  const ticket = await createTicket(maya, "My Outlook keeps crashing");
+  await runAgent(ticket);
+  const { entries, summary } = await getTrace((await getTicket(maya, ticket.number))!);
+  const problem = entries[1].steps.find((step) => step.title === "Changed to basic mode")!;
+  expect(problem.reason).toContain("refusal");
+  expect(problem.costMicros).toBe(3000);
+  expect(summary.costMicros).toBe(3150);
+
+  // The employee sees only one sorting step, not the unfinished one too.
+  const { reply } = await getResult(maya, ticket.number);
+  expect(reply.trail.filter((step) => step.title.startsWith("Sorted as"))).toHaveLength(1);
+});
+
+test("a reply that was not used is in the trace, but is not the reason for the ending", async () => {
+  const maya = await makeEmployee();
+  const ticket = await createTicket(maya, "Outlook crashes");
+  answers = [
+    { json: SORTED },
+    {
+      json: { ...EMPTY_FIELDS, outcome: "answered", reply: "Too late", steps: [], guideNumbers: [1] },
+      doFirst: () => askForPerson(maya, ticket.number),
+    },
+  ];
+  await runAgent(ticket);
+  const { entries, summary } = await getTrace((await getTicket(maya, ticket.number))!);
+  expect(entries.at(-1)!.heading).toBe("The agent made a reply that was not used");
+  expect(entries.at(-1)!.steps).toHaveLength(2);
+  expect(summary.result).toContain("Passed to IT staff");
+  expect(summary.lastAction).toBe("Nothing yet");
+  expect(summary.costMicros).toBe(3150);
 });
 
 // ---------- The spending limit ----------
