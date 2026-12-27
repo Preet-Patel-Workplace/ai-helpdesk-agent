@@ -98,24 +98,31 @@
 /* ---------- Scroll bars ---------- */
 
 /* Windows shows a wide grey scroll bar with arrows. This makes a slim, round one
-   in our own colours, for the page and for everything that scrolls inside it. */
-::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  /* The see-through border makes the bar look slimmer than the area you can grab. */
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background-color: var(--scroll-bar);
-  background-clip: content-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--scroll-bar-hover);
+   in our own colours, for the page and for everything that scrolls inside it.
+   - (pointer: fine) means a mouse. Phones already have a slim bar that hides itself.
+   - Only Safari knows "margin-trim", so "not" leaves Safari out. Macs hide their scroll
+     bar too, and in Safari a styled one makes the page count as 12 pixels narrower. */
+@media (pointer: fine) {
+  @supports not (margin-trim: block) {
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      /* The see-through border makes the bar look slimmer than the area you can grab. */
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background-color: var(--scroll-bar);
+      background-clip: content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scroll-bar-hover);
+    }
+  }
 }
 
 /* Firefox doesn't know the rules above. It has its own, simpler setting. */
