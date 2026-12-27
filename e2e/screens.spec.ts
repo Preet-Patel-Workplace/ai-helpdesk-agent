@@ -3,7 +3,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { openDemo } from "./helpers";
+import { openDemo, reportProblem } from "./helpers";
 
 const WIDTHS = [360, 390, 768, 1024, 1440, 1920];
 const PUBLIC_PAGES = ["/", "/sign-in", "/sign-in?problem=link", "/sign-in/confirm?token=x", "/not-a-page"];
@@ -12,8 +12,11 @@ const SIGNED_IN_PAGES = [
   "/tickets",
   "/approvals",
   "/queue",
+  "/queue?status=solved", // empty list
+  "/queue/1000", // the sample ticket
   "/dashboard",
   "/guides",
+  "/guides/new",
   "/admin/people",
   "/admin/rules",
   "/admin/sign-in",
@@ -24,7 +27,12 @@ const SIGNED_IN_PAGES = [
 
 async function checkPage(page: Page, address: string, width: number) {
   await page.goto(address);
+  await checkScreen(page, address, width);
+}
+
+async function checkScreen(page: Page, address: string, width: number) {
   await expect(page.locator("h1")).toBeVisible();
+  await expect(page).toHaveTitle(/Helpdesk/); // after a link, the title arrives a moment later
 
   // Every element has to fit inside the screen. Drawings are allowed to be cut.
   const cutOff = await page.evaluate(() => {
@@ -47,7 +55,7 @@ async function checkPage(page: Page, address: string, width: number) {
 for (const colorScheme of ["light", "dark"] as const) {
   for (const width of WIDTHS) {
     test(`all pages fit at ${width} pixels in ${colorScheme} mode`, async ({ page }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(180_000);
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.setViewportSize({ width, height: 900 });
       for (const address of PUBLIC_PAGES) {
@@ -57,6 +65,24 @@ for (const colorScheme of ["light", "dark"] as const) {
       for (const address of SIGNED_IN_PAGES) {
         await checkPage(page, address, width);
       }
+
+      // A ticket with an answer, the guide behind it, and the form to change it
+      await reportProblem(page, "My Outlook keeps crashing");
+      await checkScreen(page, "ticket", width);
+      await page.getByRole("link", { name: "Outlook closes on start" }).click();
+      await expect(page.getByRole("link", { name: "Change this guide" })).toBeVisible();
+      await checkScreen(page, "guide", width);
+      await page.getByRole("link", { name: "Change this guide" }).click();
+      await expect(page.getByRole("button", { name: "Save guide" })).toBeVisible();
+      await checkScreen(page, "change guide", width);
+
+      // An open dropdown
+      await page.goto("/queue");
+      await page.getByRole("combobox", { name: "Category" }).click();
+      await expect(page.getByRole("listbox")).toBeVisible();
+      await checkScreen(page, "open dropdown", width);
+      await page.keyboard.press("Escape");
+
       // The open "More" menu on phones
       if (width < 768) {
         await page.getByRole("button", { name: "More" }).click();

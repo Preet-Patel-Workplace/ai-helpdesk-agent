@@ -11,8 +11,8 @@ This is a personal project, built in stages.
 | Stage | What it adds | Status |
 | --- | --- | --- |
 | 1. Foundation | Sign-in, three roles, demo, page layout | Done |
-| 2. Tickets and answers | Chat, ticket sorting, article search | Next |
-| 3. Fixes and approvals | Four fixes, approval inbox, escalation | Planned |
+| 2. Tickets and answers | Chat, ticket sorting, guide search, linked sources, queue | Done |
+| 3. Fixes and approvals | Four fixes, approval inbox, escalation | Next |
 | 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Planned |
 | 5. Testing | 100 sample tickets, attack tests | Planned |
 | 6. Launch | Own domain, video | Planned |
@@ -24,6 +24,7 @@ Pages that belong to a later stage are empty for now.
 - **Next.js and TypeScript** for the pages and the server code
 - **Tailwind CSS** for the styles
 - **PostgreSQL** for the data, with **Drizzle** to write the queries
+- **Claude** (Haiku 5.5 to sort tickets, Sonnet 5.6 to write answers)
 - **Better Auth** for signing in with an email link
 - **Vitest** and **Playwright** for the tests
 
@@ -39,7 +40,9 @@ src/
     ui/         Buttons, icons, messages
     admin/      Parts of the admin panel
     tickets/    Parts of a ticket
-  lib/          The rules of the app: roles, people, demo, email
+    guides/     The form to write a guide
+  lib/          The rules of the app: roles, people, tickets, guides, email
+    agent/      The AI agent, one file for each step
   db/           Database tables and connection
 drizzle/        SQL files that create the tables
 scripts/        Commands to run by hand
@@ -69,6 +72,26 @@ npm run create-company -- --name "My company" --admin you@example.com
 Then go to `/sign-in` and type that email. Without a Resend key, the sign-in link
 is printed in the terminal.
 
+## How the agent answers
+
+Each new message goes through three steps, started by `src/lib/agent/run-agent.ts`:
+
+1. **Sort.** Claude Haiku picks a category and priority, and suggests search words.
+   The team follows from the category.
+2. **Search.** PostgreSQL's own text search finds up to four guides with those words.
+3. **Answer.** Claude Sonnet writes a reply from those guides only. If it can't name
+   the guide it used, the answer is thrown away and a person gets the ticket.
+
+Every step is saved with the ticket, including the number of tokens and the cost.
+The agent can't change anything yet. That comes in stage 3.
+
+**Basic mode:** without `ANTHROPIC_API_KEY`, or when Claude can't be reached, the app
+looks for words in the message and shows the best guide as it is written. If no guide
+clearly fits, the ticket goes to IT staff.
+
+**Limits:** a person can send 30 messages an hour. All demo visitors together get 50
+AI replies a day, and a company gets 300. After that, basic mode takes over.
+
 ## Tests
 
 The tests use their own database. Create it once:
@@ -80,13 +103,16 @@ npx playwright install chromium
 ```
 
 ```bash
-npm test                               # rules: roles, invites, demo, limits
+npm test                               # rules: roles, invites, tickets, guides, agent
 npm run build && npm run test:e2e      # the app in a browser
 ```
 
 The browser tests open every page at six widths from 360 to 1920 pixels, in light
 and dark mode. GitHub runs all tests after every upload, also in Firefox and
 Safari's engine.
+
+No test calls the real Claude, so running them is free. The agent tests use a small
+web server that pretends to be Claude.
 
 ## Put it online with Vercel
 
@@ -98,7 +124,10 @@ Safari's engine.
    never touch the live data.
 4. Redeploy. `vercel.json` creates the tables before every build.
 
-The demo works after these steps. Signing in by email also needs `RESEND_API_KEY`
+5. To turn on the AI, create a key in the Claude Console and add it as
+   `ANTHROPIC_API_KEY` under **Settings > Environment Variables**. Then redeploy.
+
+The demo works after step 4, in basic mode. Signing in by email also needs `RESEND_API_KEY`
 and `EMAIL_FROM`.
 
 ## How access works

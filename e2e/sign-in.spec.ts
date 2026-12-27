@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { createCompany } from "@/lib/people";
-import { getLinkFromEmail, setOwnIpAddress } from "./helpers";
+import { chooseOption, getLinkFromEmail, setOwnIpAddress } from "./helpers";
 
 async function signInByEmail(page: Page, email: string) {
   await page.goto("/sign-in");
@@ -30,7 +30,7 @@ test("an admin joins, invites a colleague, and can turn them off", async ({ page
 
   // The admin invites Nina as IT staff.
   await page.getByLabel("Work email").fill(staffEmail);
-  await page.getByLabel("Role", { exact: true }).selectOption("IT staff");
+  await chooseOption(page, "Role", "IT staff");
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page.getByText(`Invite sent to ${staffEmail}.`)).toBeVisible();
 
@@ -54,7 +54,7 @@ test("an admin joins, invites a colleague, and can turn them off", async ({ page
 
   // The admin makes Nina an employee. Her next page load follows the new role.
   await page.reload();
-  await page.getByLabel("Role for Nina Kaur").selectOption("Employee");
+  await chooseOption(page, "Role for Nina Kaur", "Employee");
   await expect(page.getByText("Role saved.")).toBeVisible();
   await nina.goto("/approvals");
   await expect(nina).toHaveURL("/no-access");

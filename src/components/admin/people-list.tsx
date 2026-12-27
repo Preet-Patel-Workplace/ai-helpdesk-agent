@@ -7,9 +7,9 @@ import {
   turnAccessOffAction,
   turnAccessOnAction,
 } from "@/actions/people-actions";
+import { Dropdown } from "@/components/ui/dropdown";
 import { FormMessage, type FormResult } from "@/components/ui/form-message";
-import type { Role } from "@/lib/roles";
-import { RoleOptions } from "./role-options";
+import { type Role, ROLE_OPTIONS } from "@/lib/roles";
 
 type Person = {
   membershipId: string;
@@ -75,15 +75,15 @@ export function PeopleList({ people }: { people: Person[] }) {
                 )}
               </div>
               <div className="w-[104px] text-[15px] font-medium">{getStatusText(person)}</div>
-              <select
-                aria-label={"Role for " + displayName}
-                value={person.role}
-                disabled={person.isMe || isSaving}
-                onChange={(event) => handleRoleChange(person, event.target.value)}
-                className="field w-[134px]"
-              >
-                <RoleOptions />
-              </select>
+              <div className="w-[146px]">
+                <Dropdown
+                  label={"Role for " + displayName}
+                  options={ROLE_OPTIONS}
+                  value={person.role}
+                  disabled={person.isMe || isSaving}
+                  onChange={(newRole) => handleRoleChange(person, newRole)}
+                />
+              </div>
               <div className="w-[132px]">
                 {person.isMe ? (
                   <span className="text-[15px] text-muted">This is you</span>

@@ -8,6 +8,7 @@ const testSettings = {
   DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgres://helpdesk:helpdesk@localhost:5432/helpdesk_test",
   BETTER_AUTH_URL: `http://localhost:${PORT}`,
   BETTER_AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests",
+  ANTHROPIC_API_KEY: "", // no AI in these tests, so they are free and always give the same answer
   EMAIL_OUTBOX_DIR: ".outbox", // emails are saved here instead of being sent
 };
 
