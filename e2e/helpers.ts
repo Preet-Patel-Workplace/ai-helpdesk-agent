@@ -19,7 +19,10 @@ export async function openDemo(page: Page, role: DemoRole) {
   await setOwnIpAddress(page);
   await page.goto("/");
   await page.getByRole("button", { name: BUTTONS[role] }).click();
-  await expect(page).toHaveURL(/chat|approvals|admin/);
+  // Wait for the last page. The app passes through /home and /admin on the way,
+  // and opening another address during that time makes Safari report an error.
+  await expect(page).toHaveURL(/\/(chat|approvals|admin\/people)$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/What can we fix|Approvals|Admin panel/);
 }
 
 // Waits for an email with this subject and returns the link inside it.
