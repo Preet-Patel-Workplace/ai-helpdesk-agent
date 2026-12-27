@@ -133,7 +133,13 @@ export function Dropdown({ options, value, onChange, id, label, name, disabled }
               id={`${listId}-${i}`}
               role="option"
               aria-selected={i === selectedIndex}
-              onMouseEnter={() => setActiveIndex(i)}
+              // Only when the mouse really moves. The list can also open under a
+              // mouse that lies still, and then the arrow keys must keep working.
+              onMouseMove={(event) => {
+                if (event.movementX !== 0 || event.movementY !== 0) {
+                  setActiveIndex(i);
+                }
+              }}
               onClick={() => choose(i)}
               // Scrolls a long list along when the arrow keys are used.
               ref={(element) => {

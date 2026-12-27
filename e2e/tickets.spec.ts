@@ -87,6 +87,9 @@ test("the queue filters work with the mouse and the keyboard", async ({ page }) 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option", { name: "Network" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Home");
+  // The mouse still rests on the list from before. Only the keys may move the highlight.
+  await page.waitForTimeout(500);
+  await expect(team).toHaveAttribute("aria-activedescendant", /-0$/);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
   await expect(team).toHaveText("Desktop");
@@ -95,6 +98,8 @@ test("the queue filters work with the mouse and the keyboard", async ({ page }) 
 
   // Escape and a press somewhere else close the list without a change.
   await team.click();
+  await page.getByRole("option", { name: "Accounts" }).hover();
+  await expect(team).toHaveAttribute("aria-activedescendant", /-2$/); // a moving mouse does highlight
   await page.keyboard.press("Escape");
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await team.click();
