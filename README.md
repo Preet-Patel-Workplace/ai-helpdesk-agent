@@ -1,12 +1,15 @@
 # AI IT helpdesk agent
 
+**An AI automation project.** It automates the everyday work of an IT helpdesk: sorting
+tickets, answering common questions, running safe fixes and handing over the rest.
+
 A web app where employees describe an IT problem and an AI agent answers it from
 the company's own guides, runs a safe fix, or hands it to a person. IT staff
 approve anything risky.
 
 **Live demo:** https://helpdesk-ai.preet-patel.dev (no account needed)
 
-This is a personal project, built in stages.
+This is a personal automation project, built in stages.
 
 | Stage | What it adds | Status |
 | --- | --- | --- |

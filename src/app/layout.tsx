@@ -9,7 +9,7 @@ const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-br
 export const metadata: Metadata = {
   title: { default: "Helpdesk", template: "%s | Helpdesk" },
   description:
-    "An IT helpdesk agent that answers from your own guides, runs safe fixes, and asks a person before anything risky.",
+    "AI automation for the IT helpdesk. An agent that answers from your own guides, runs safe fixes, and asks a person before anything risky.",
 };
 
 export const viewport: Viewport = { themeColor: "#0b2b26", viewportFit: "cover" };
