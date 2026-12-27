@@ -86,6 +86,19 @@ The browser tests open every page at six widths from 360 to 1920 pixels, in ligh
 and dark mode. GitHub runs all tests after every upload, also in Firefox and
 Safari's engine.
 
+## Put it online with Vercel
+
+1. Import this repository in Vercel. Add one environment variable,
+   `BETTER_AUTH_SECRET`, with a long random value.
+2. The first deployment fails, because there is no database yet. That is expected.
+3. In the project's **Storage** tab, create a Neon database and connect it to the
+   project. Turn on a database branch for **Preview**, so test versions of the site
+   never touch the live data.
+4. Redeploy. `vercel.json` creates the tables before every build.
+
+The demo works after these steps. Signing in by email also needs `RESEND_API_KEY`
+and `EMAIL_FROM`.
+
 ## How access works
 
 - There are no passwords. A person gets a sign-in link by email. It works once,
