@@ -4,6 +4,8 @@ const COLORS: Record<Status, string> = {
   checking: "bg-line text-ink",
   needs_reply: "bg-waiting text-waiting-ink",
   answered: "bg-ready text-ready-ink",
+  waiting_approval: "bg-waiting text-waiting-ink",
+  fixed: "bg-ready text-ready-ink",
   with_staff: "bg-waiting text-waiting-ink",
   solved: "bg-lime text-panel",
 };

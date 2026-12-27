@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { FIX_KINDS, FIX_STATUSES } from "@/lib/fixes/fix-options";
 import { CATEGORIES, PRIORITIES, STATUSES } from "@/lib/ticket-options";
 import {
   boolean,
@@ -6,6 +7,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -184,6 +186,9 @@ export const tickets = pgTable(
     priority: text({ enum: PRIORITIES }).notNull().default("normal"),
     /** Filled in when IT staff get the ticket. Empty means the agent handled it alone. */
     handedOverAt: when(),
+    /** Written by the AI for the IT staff member who takes over. Empty in basic mode. */
+    staffSummary: text().notNull().default(""),
+    staffNextStep: text().notNull().default(""),
     solvedAt: when(),
     createdAt: when().notNull().defaultNow(),
     updatedAt: when().notNull().defaultNow(),
@@ -236,4 +241,110 @@ export const agentSteps = pgTable(
     createdAt: when().notNull().defaultNow(),
   },
   (t) => [index("agent_steps_ticket_idx").on(t.ticketId)],
+);
+
+// ---------- The simulated company: the accounts, groups and printers that fixes change ----------
+// Nothing here is a real account. A real company would connect its own system
+// instead, such as Microsoft Entra ID.
+
+export const directoryAccounts = pgTable("directory_accounts", {
+  // The same person as in the users table.
+  userId: text()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** The office where this person works. */
+  site: text().notNull(),
+  isLocked: boolean().notNull().default(false),
+  wrongPasswords: integer().notNull().default(0),
+  /** For example, someone tried to sign in from another country. */
+  hasWarningSigns: boolean().notNull().default(false),
+  /** The newest text message on this person's simulated phone. */
+  phoneMessage: text().notNull().default(""),
+});
+
+export const directoryGroups = pgTable(
+  "directory_groups",
+  {
+    id: id(),
+    organizationId: text()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    /** Basic mode looks for this word in a message, like "finance". */
+    keyword: text().notNull(),
+    /** What a member can do. Shown to the person who approves. */
+    risk: text().notNull(),
+  },
+  (t) => [index("directory_groups_organization_idx").on(t.organizationId)],
+);
+
+export const directoryGroupMembers = pgTable(
+  "directory_group_members",
+  {
+    groupId: text()
+      .notNull()
+      .references(() => directoryGroups.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
+);
+
+export const printers = pgTable(
+  "printers",
+  {
+    id: id(),
+    organizationId: text()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    site: text().notNull(),
+    stuckJobs: integer().notNull().default(0),
+  },
+  (t) => [index("printers_organization_idx").on(t.organizationId)],
+);
+
+/** Every fix that the agent ran or asked for, with the decision. */
+export const fixRequests = pgTable(
+  "fix_requests",
+  {
+    id: id(),
+    organizationId: text()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    ticketId: text()
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    kind: text({ enum: FIX_KINDS }).notNull(),
+    status: text({ enum: FIX_STATUSES }).notNull(),
+    /** For example "Add Maya Okafor to the Finance drive group". */
+    title: text().notNull(),
+    /** What the employee wrote, in their own words. */
+    reason: text().notNull(),
+    /** Why a person has to decide. Empty for fixes that run by themselves. */
+    risk: text().notNull().default(""),
+    requestedById: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The person whose account or access changes. */
+    targetUserId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Only one of these two is filled in, and only for some kinds of fix.
+    groupId: text().references(() => directoryGroups.id, { onDelete: "cascade" }),
+    printerId: text().references(() => printers.id, { onDelete: "cascade" }),
+    /** The next two are for the identity check before a password reset. */
+    codeHash: text(),
+    codeTries: integer().notNull().default(0),
+    /** After this time nobody can approve it, or use its code. */
+    expiresAt: when(),
+    decidedByName: text(),
+    decidedAt: when(),
+    createdAt: when().notNull().defaultNow(),
+  },
+  (t) => [
+    index("fix_requests_organization_idx").on(t.organizationId, t.status),
+    index("fix_requests_ticket_idx").on(t.ticketId),
+  ],
 );
