@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { db, schema } from "@/db";
 import {
   allowSignIn,
@@ -9,10 +9,15 @@ import {
   createCompany,
   getPeople,
   invitePerson,
+  setUpOwnerCompany,
   turnAccessOff,
   turnAccessOn,
 } from "@/lib/people";
 import { addPerson, getMembership, makeCompany, newEmail } from "./helpers";
+
+afterEach(() => {
+  vi.unstubAllEnvs(); // removes the settings that a test has changed
+});
 
 async function findByEmail(organizationId: string, email: string) {
   const people = await getPeople(organizationId);
@@ -159,4 +164,42 @@ test("a new company starts with one invited admin", async () => {
   await createCompany("New Company", email);
   expect(await canGetSignInLink(email)).toBe(true);
   await expect(createCompany("Second", email)).rejects.toThrow("already has an account");
+});
+
+test("the site owner's first sign-in creates their company, once", async () => {
+  const email = newEmail("site-owner");
+  vi.stubEnv("OWNER_EMAIL", ` ${email.toUpperCase()} `); // spaces and capitals don't matter
+  vi.stubEnv("COMPANY_NAME", "Owner Company");
+
+  await setUpOwnerCompany(email);
+  await setUpOwnerCompany(email);
+  const companies = await db
+    .select({ name: schema.organizations.name, role: schema.memberships.role, userId: schema.users.id })
+    .from(schema.users)
+    .innerJoin(schema.memberships, eq(schema.memberships.userId, schema.users.id))
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.memberships.organizationId))
+    .where(eq(schema.users.email, email));
+  expect(companies).toHaveLength(1);
+  expect(companies[0]).toMatchObject({ name: "Owner Company", role: "admin" });
+  expect(await canGetSignInLink(email)).toBe(true);
+
+  // An invite that ran out is started again, but access that is off stays off.
+  const mine = eq(schema.memberships.userId, companies[0].userId);
+  await db.update(schema.memberships).set({ invitedAt: new Date(0) }).where(mine);
+  expect(await canGetSignInLink(email)).toBe(false);
+  await setUpOwnerCompany(email);
+  expect(await canGetSignInLink(email)).toBe(true);
+  await db.update(schema.memberships).set({ status: "off" }).where(mine);
+  await setUpOwnerCompany(email);
+  expect(await canGetSignInLink(email)).toBe(false);
+});
+
+test("nobody except the site owner can create a company by signing in", async () => {
+  const stranger = newEmail("stranger");
+  vi.stubEnv("OWNER_EMAIL", "");
+  await setUpOwnerCompany(stranger);
+  await setUpOwnerCompany("");
+  vi.stubEnv("OWNER_EMAIL", newEmail("site-owner"));
+  await setUpOwnerCompany(stranger);
+  expect(await canGetSignInLink(stranger)).toBe(false);
 });

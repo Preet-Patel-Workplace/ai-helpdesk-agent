@@ -13,14 +13,15 @@ npm run dev                 # opens on http://localhost:3000
 ```
 
 The demo buttons on the first page work right away. To sign in as yourself,
-create a company first:
+put your email in `OWNER_EMAIL` in `.env` and restart the app. Then go to `/sign-in`
+and type that email. The app creates your company and makes you its admin. Without a
+Resend key, the sign-in link is printed in the terminal.
+
+To add another company, use this command:
 
 ```bash
-npm run create-company -- --name "My company" --admin you@example.com
+npm run create-company -- --name "Other company" --admin someone@example.com
 ```
-
-Then go to `/sign-in` and type that email. Without a Resend key, the sign-in link
-is printed in the terminal.
 
 ## Tests
 
@@ -58,3 +59,16 @@ web server that pretends to be Claude.
 
 The demo works after step 4, in basic mode. Signing in by email also needs `RESEND_API_KEY`
 and `EMAIL_FROM`.
+
+## Create your own company on the live site
+
+1. In Vercel, open **Settings > Environment Variables** and add these for **Production**:
+   - `OWNER_EMAIL`: your own email address
+   - `COMPANY_NAME`: the name of your company
+2. Redeploy, because new settings only work after a new deployment.
+3. Open `/sign-in` on the site, type the same email and press the button in the email
+   you get. You are now the admin of your company.
+4. Go to **Admin panel > People** to invite others.
+
+If no email arrives, look in the spam folder first. Then open **Logs** in Vercel and
+search for "Couldn't send a sign-in link". The line below it shows the answer from Resend.

@@ -7,7 +7,7 @@ import { Dropdown } from "@/components/ui/dropdown";
 import { FormMessage, type FormResult } from "@/components/ui/form-message";
 import { ROLE_OPTIONS } from "@/lib/roles";
 
-export function InviteForm() {
+export function InviteForm({ isDemo }: { isDemo: boolean }) {
   const [role, setRole] = useState("employee");
   const [result, formAction] = useActionState(sendInvite, {});
 
@@ -41,7 +41,7 @@ export function InviteForm() {
           </label>
           <Dropdown id="invite-role" name="role" options={ROLE_OPTIONS} value={role} onChange={setRole} />
         </div>
-        <SubmitButton>Send invite</SubmitButton>
+        <SubmitButton>{isDemo ? "Add to demo" : "Send invite"}</SubmitButton>
       </div>
       <FormMessage result={result} />
     </form>

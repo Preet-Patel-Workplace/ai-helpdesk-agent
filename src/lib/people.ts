@@ -4,6 +4,7 @@
 import { and, asc, eq, gt, or } from "drizzle-orm";
 import { type Database, db, schema } from "@/db";
 import { addToLog } from "./activity-log";
+import { getDemoInviteEmail, getDisplayEmail } from "./demo-email";
 import { type Role, ROLE_LABELS } from "./roles";
 
 const { accessKeys, memberships, organizations, sessions, users } = schema;
@@ -101,7 +102,8 @@ async function findPerson(tx: Database, admin: Admin, membershipId: string) {
     throw new PeopleError("You can't change your own access.");
   }
   // People who haven't joined yet have no name, so use their email.
-  return { ...person, displayName: person.name || person.email };
+  const email = getDisplayEmail(person.email);
+  return { ...person, email: email, displayName: person.name || email };
 }
 
 // Checks again, inside the transaction, that this person is still an admin.
@@ -138,11 +140,19 @@ export async function invitePerson(admin: Admin, email: string, role: Role) {
   await db.transaction(async (tx) => {
     await checkIsAdmin(tx, admin);
 
+    // In a demo the address is saved with the company id in it. An invite in one
+    // demo then never blocks the address in another demo or in a real company.
+    const companies = await tx
+      .select({ isDemo: organizations.isDemo })
+      .from(organizations)
+      .where(eq(organizations.id, admin.organizationId));
+    const savedEmail = companies[0].isDemo ? getDemoInviteEmail(email, admin.organizationId) : email;
+
     const existing = await tx
       .select({ organizationId: memberships.organizationId })
       .from(users)
       .leftJoin(memberships, eq(memberships.userId, users.id))
-      .where(eq(users.email, email));
+      .where(eq(users.email, savedEmail));
     if (existing.length > 0) {
       if (existing[0].organizationId === admin.organizationId) {
         throw new PeopleError("That person is already on the list.");
@@ -152,7 +162,7 @@ export async function invitePerson(admin: Admin, email: string, role: Role) {
     }
 
     // The name stays empty until the person joins and types it.
-    const newUsers = await tx.insert(users).values({ email: email, name: "" }).returning();
+    const newUsers = await tx.insert(users).values({ email: savedEmail, name: "" }).returning();
     await tx.insert(memberships).values({
       organizationId: admin.organizationId,
       userId: newUsers[0].id,
@@ -299,8 +309,8 @@ export async function allowSignIn(userId: string): Promise<boolean> {
 
 // ---------- New company ----------
 
-// Used by scripts/create-company.ts. The first admin joins by email link, like
-// everyone else.
+// Used by setUpOwnerCompany below and by scripts/create-company.ts. The first
+// admin joins by email link, like everyone else.
 export async function createCompany(companyName: string, adminEmail: string) {
   await db.transaction(async (tx) => {
     const existing = await tx.select().from(users).where(eq(users.email, adminEmail));
@@ -324,4 +334,34 @@ export async function createCompany(companyName: string, adminEmail: string) {
       summary: `Created ${companyName} and invited ${adminEmail} as Admin`,
     });
   });
+}
+
+// Creates the site owner's own company the first time the owner asks for a
+// sign-in link. The owner is the address in the OWNER_EMAIL setting, so only
+// someone who can change the site's settings can choose it. The owner still has
+// to open the link in the email, which proves that the address is theirs.
+export async function setUpOwnerCompany(email: string) {
+  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+  if (!ownerEmail || email !== ownerEmail) {
+    return;
+  }
+
+  const existing = await db
+    .select({ membershipId: memberships.id, role: memberships.role, status: memberships.status })
+    .from(users)
+    .leftJoin(memberships, eq(memberships.userId, users.id))
+    .where(eq(users.email, ownerEmail));
+
+  if (existing.length === 0) {
+    const companyName = process.env.COMPANY_NAME?.trim() || "My company";
+    await createCompany(companyName, ownerEmail);
+    return;
+  }
+
+  // The owner didn't use the first link in time, so start the 7 days again.
+  // Without this, nobody could ever open the company.
+  const owner = existing[0];
+  if (owner.membershipId && owner.role === "admin" && owner.status === "invited") {
+    await db.update(memberships).set({ invitedAt: new Date() }).where(eq(memberships.id, owner.membershipId));
+  }
 }
