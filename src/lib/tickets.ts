@@ -1,8 +1,10 @@
 // Everything about tickets, except the agent's own work (see the agent folder):
 // creating them, reading them, replying, handing over and marking as solved.
 
-import { and, asc, desc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { addAgentMessage } from "./agent-message";
+import { cancelOpenRequests, closeOldRequests } from "./fixes/requests";
 import { getGuideTitles } from "./guides";
 import { hasRole, type Role } from "./roles";
 import { type Category, getCategoriesOfTeam, type Priority, type Status, type Team } from "./ticket-options";
@@ -68,6 +70,7 @@ export async function createTicket(viewer: Viewer, text: string): Promise<Ticket
 // ---------- Reading ----------
 
 export async function getMyTickets(viewer: Viewer): Promise<Ticket[]> {
+  await closeOldRequests(viewer.organizationId);
   return db
     .select()
     .from(tickets)
@@ -85,6 +88,7 @@ export type QueueFilters = {
 
 // Every ticket in the company that fits the filters. Only for IT staff.
 export async function getQueue(organizationId: string, filters: QueueFilters) {
+  await closeOldRequests(organizationId);
   const conditions = [eq(tickets.organizationId, organizationId)];
   if (filters.status === "open") {
     conditions.push(ne(tickets.status, "solved"));
@@ -115,6 +119,7 @@ export async function getQueue(organizationId: string, filters: QueueFilters) {
 // Employees can open their own tickets. IT staff can open every ticket in their
 // company. Returns null for any other ticket.
 export async function getTicket(viewer: Viewer, number: number): Promise<Ticket | null> {
+  await closeOldRequests(viewer.organizationId);
   const rows = await db
     .select()
     .from(tickets)
@@ -170,8 +175,9 @@ export async function addEmployeeMessage(viewer: Viewer, number: number, text: s
     throw new TicketError("Only the person who opened this ticket can write here.");
   }
 
-  // Once IT staff have the ticket, the agent stays quiet.
-  const agentAnswers = ticket.status !== "with_staff";
+  // Once IT staff have the ticket, or while they decide about a fix, the agent
+  // stays quiet.
+  const agentAnswers = ticket.status !== "with_staff" && ticket.status !== "waiting_approval";
 
   await db.transaction(async (tx) => {
     if (agentAnswers) {
@@ -182,7 +188,7 @@ export async function addEmployeeMessage(viewer: Viewer, number: number, text: s
         .where(
           and(
             eq(tickets.id, ticket.id),
-            ne(tickets.status, "with_staff"),
+            notInArray(tickets.status, ["with_staff", "waiting_approval"]),
             // Don't start a second answer while the first is still being written.
             or(ne(tickets.status, "checking"), lt(tickets.updatedAt, timeoutDate)),
           ),
@@ -242,29 +248,22 @@ export async function askForPerson(viewer: Viewer, number: number) {
     if (changed.length === 0) {
       return; // the button was pressed twice
     }
-    const newMessages = await tx
-      .insert(messages)
-      .values({
-        ticketId: ticket.id,
-        author: "agent",
-        authorName: "Helpdesk agent",
-        text: "I passed your ticket to IT staff. They can read everything above, and they will reply here.",
-      })
-      .returning();
-    await tx.insert(agentSteps).values({
-      ticketId: ticket.id,
-      messageId: newMessages[0].id,
-      state: "waiting",
-      title: "Passed to IT staff",
-      detail: `${viewer.name} asked for a person`,
-    });
+    await addAgentMessage(
+      tx,
+      ticket.id,
+      "I passed your ticket to IT staff. They can read everything above, and they will reply here.",
+      [{ state: "waiting", title: "Passed to IT staff", detail: `${viewer.name} asked for a person` }],
+    );
   });
 }
 
 export async function markSolved(viewer: Viewer, number: number) {
   const ticket = await getTicketOrFail(viewer, number);
-  await db
-    .update(tickets)
-    .set({ status: "solved", solvedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(tickets.id, ticket.id), ne(tickets.status, "solved")));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(tickets)
+      .set({ status: "solved", solvedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(tickets.id, ticket.id), ne(tickets.status, "solved")));
+    await cancelOpenRequests(tx, ticket.id);
+  });
 }

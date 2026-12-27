@@ -5,6 +5,7 @@ import { and, eq, inArray, like, lt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addToLog } from "./activity-log";
 import type { Role } from "./roles";
+import { addSampleApproval, addSampleDirectory } from "./sample-directory";
 import { addSampleGuides, addSampleTicket } from "./sample-data";
 
 const { memberships, organizations, users } = schema;
@@ -33,12 +34,14 @@ export async function createDemoCompany(): Promise<string> {
 
     await addSampleGuides(tx, organizationId);
 
+    const userIds: Record<string, string> = {}; // for example userIds.maya
     for (const person of SAMPLE_PEOPLE) {
       // Two users can't share an email, so the company id is part of the address.
       const newUsers = await tx
         .insert(users)
         .values({ name: person.name, email: `${person.emailName}@${organizationId}.example`, emailVerified: true })
         .returning();
+      userIds[person.emailName] = newUsers[0].id;
       await tx.insert(memberships).values({
         organizationId: organizationId,
         userId: newUsers[0].id,
@@ -51,6 +54,11 @@ export async function createDemoCompany(): Promise<string> {
         await addSampleTicket(tx, organizationId, newUsers[0].id, person.name);
       }
     }
+
+    // The accounts, groups and printers for the fixes, and one request that is
+    // already waiting on the Approvals page.
+    const vpnGroupId = await addSampleDirectory(tx, organizationId, userIds);
+    await addSampleApproval(tx, organizationId, userIds.tomas, "Tomas Ruiz", vpnGroupId);
 
     await addToLog(tx, {
       organizationId: organizationId,
