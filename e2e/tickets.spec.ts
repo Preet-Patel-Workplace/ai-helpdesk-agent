@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { chooseOption, openDemo, reportProblem } from "./helpers";
+import { chooseOption, openDemo, reportProblem, switchPerson } from "./helpers";
 
 test("an employee gets the right guide and marks the problem as solved", async ({ page }) => {
   await openDemo(page, "employee");
@@ -118,4 +118,25 @@ test("the browser gets an icon for the tab and for a phone's home screen", async
   for (const icon of manifest.icons) {
     expect((await request.get(icon.src)).ok()).toBe(true);
   }
+});
+
+test("IT staff can read every step of the agent, and an employee can't", async ({ page }) => {
+  await openDemo(page, "employee");
+  await reportProblem(page, "I am locked out of my account");
+  await expect(page.getByRole("link", { name: "See every step of the agent" })).toHaveCount(0);
+  expect(await page.content()).not.toContain("None of the rules asks for approval");
+  await page.goto("/queue/1001/trace");
+  await expect(page).toHaveURL("/no-access");
+
+  await switchPerson(page, "IT staff");
+  await page.goto("/queue/1001");
+  await page.getByRole("link", { name: "See every step of the agent" }).click();
+  const summary = page.getByRole("region", { name: "Summary" });
+  await expect(summary).toContainText("Unlocked the account");
+  await expect(summary).toContainText("None of the rules asks for approval");
+  const steps = page.getByRole("region", { name: "The agent replied" });
+  await expect(steps).toContainText("Chose to work without AI");
+  await expect(steps).toContainText("Wrong passwords: 5");
+  await page.getByRole("link", { name: "Back to the ticket" }).click();
+  await expect(page).toHaveURL("/queue/1001");
 });
