@@ -4,6 +4,9 @@
 import { type Database, schema } from "@/db";
 import { formatTicketNumber } from "./ticket-options";
 
+// Shown on the trace page of every ticket that comes with the demo.
+export const SAMPLE_FACT = "This is a sample ticket, made up for the demo";
+
 type SampleGuide = {
   title: string;
   description: string;
@@ -208,16 +211,21 @@ export async function addSampleTicket(
     {
       ticketId: ticketId,
       messageId: replies[0].id,
+      kind: "decide",
       state: "done",
       title: "Sorted as a device problem",
       detail: "Normal priority, Desktop team",
+      reason: 'The message contains "laptop".',
+      facts: [SAMPLE_FACT],
     },
     {
       ticketId: ticketId,
       messageId: replies[0].id,
+      kind: "act",
       state: "waiting",
       title: "Passed to IT staff",
       detail: "No guide fits this problem",
+      reason: "The guides cover slow laptops and screens, but not a broken hinge.",
     },
   ]);
 }

@@ -155,12 +155,22 @@ export async function decideRequest(decider: Person, requestId: string, isApprov
     }
 
     if (isApproved) {
+      const startedAt = Date.now();
       await runFix(tx, request);
+      const durationMs = Date.now() - startedAt;
       const isForSelf = request.requestedById === request.targetUserId;
       const result = getFixResult(request.kind, isForSelf ? null : target!.name, groupName ?? printerName ?? "");
       await finishTicket(tx, ticket.id, "fixed", result.reply, [
-        { state: "done", title: "Approved by " + decider.name, detail: "IT staff" },
-        { state: "done", title: result.title, detail: "Ran once, after the approval" },
+        { kind: "person", state: "done", title: "Approved by " + decider.name, detail: "IT staff" },
+        {
+          kind: "act",
+          state: "done",
+          title: result.title,
+          detail: "Ran once, after the approval",
+          reason: `${decider.name} approved the request.`,
+          facts: ["Request: " + request.title],
+          durationMs: durationMs,
+        },
       ]);
     } else {
       await finishTicket(
@@ -168,7 +178,15 @@ export async function decideRequest(decider: Person, requestId: string, isApprov
         ticket.id,
         "with_staff",
         "IT staff didn't approve this request, so nothing was changed. They have your ticket now and will reply here.",
-        [{ state: "waiting", title: "Rejected by " + decider.name, detail: "Your ticket is with IT staff" }],
+        [
+          {
+            kind: "person",
+            state: "waiting",
+            title: "Rejected by " + decider.name,
+            detail: "Your ticket is with IT staff",
+            facts: ["Request: " + request.title],
+          },
+        ],
       );
     }
 
@@ -228,17 +246,40 @@ export async function checkResetCode(person: Person, requestId: string, code: st
         ticket.id,
         "with_staff",
         "The code was wrong three times, so I stopped the reset and passed your ticket to IT staff. They will reply here.",
-        [{ state: "waiting", title: "Stopped the reset", detail: "Three wrong codes" }],
+        [
+          {
+            kind: "act",
+            state: "waiting",
+            title: "Stopped the reset",
+            detail: "Three wrong codes",
+            reason: "Someone who doesn't have the phone could be guessing.",
+          },
+        ],
       );
       return null; // the ticket now shows what happened
     }
 
     await closeRequest(tx, request, "done");
+    const startedAt = Date.now();
     await runFix(tx, request);
+    const durationMs = Date.now() - startedAt;
     const result = getFixResult("reset_password", null, "");
     await finishTicket(tx, ticket.id, "fixed", result.reply, [
-      { state: "done", title: "Checked your code", detail: "It matches the one on your phone" },
-      { state: "done", title: result.title, detail: "To the phone on file" },
+      {
+        kind: "read",
+        state: "done",
+        title: "Checked your code",
+        detail: "It matches the one on your phone",
+        facts: [`Wrong tries before this: ${request.codeTries}`],
+      },
+      {
+        kind: "act",
+        state: "done",
+        title: result.title,
+        detail: "To the phone on file",
+        reason: "The right code shows that the employee has the phone.",
+        durationMs: durationMs,
+      },
     ]);
     await addToLog(tx, {
       organizationId: person.organizationId,
@@ -275,7 +316,16 @@ export async function closeOldRequests(organizationId: string) {
           request.ticketId,
           "with_staff",
           "Nobody decided within 24 hours, so nothing was changed. IT staff have your ticket now and will reply here.",
-          [{ state: "waiting", title: "The request ran out", detail: "Your ticket is with IT staff" }],
+          [
+            {
+              kind: "act",
+              state: "waiting",
+              title: "The request ran out",
+              detail: "Your ticket is with IT staff",
+              reason: "A request runs out after 24 hours, so that an old one can't be approved by accident.",
+              facts: ["Request: " + request.title],
+            },
+          ],
         );
       }
     });
@@ -283,10 +333,12 @@ export async function closeOldRequests(organizationId: string) {
 }
 
 // When a ticket is solved, its open requests are not needed anymore. The caller
-// has already locked the ticket.
-export async function cancelOpenRequests(tx: Database, ticketId: string) {
-  await tx
+// has already locked the ticket. Returns the titles of the cancelled requests.
+export async function cancelOpenRequests(tx: Database, ticketId: string): Promise<string[]> {
+  const cancelled = await tx
     .update(fixRequests)
     .set({ status: "cancelled" })
-    .where(and(eq(fixRequests.ticketId, ticketId), inArray(fixRequests.status, ["waiting", "needs_code"])));
+    .where(and(eq(fixRequests.ticketId, ticketId), inArray(fixRequests.status, ["waiting", "needs_code"])))
+    .returning();
+  return cancelled.map((request) => request.title);
 }

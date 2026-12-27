@@ -3,7 +3,7 @@
 
 import { and, asc, desc, eq, inArray, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { addAgentMessage } from "./agent-message";
+import { addAgentMessage, saveSteps } from "./agent-message";
 import { cancelOpenRequests, closeOldRequests } from "./fixes/requests";
 import { getGuideTitles } from "./guides";
 import { hasRole, type Role } from "./roles";
@@ -134,7 +134,8 @@ export async function getTicket(viewer: Viewer, number: number): Promise<Ticket 
   return ticket;
 }
 
-// All messages of a ticket, each with the agent's steps and its source guides.
+// All messages of a ticket, each with the agent's steps and its source guides. The
+// steps that only IT staff may see are left out. They are on the trace page.
 export async function getConversation(ticket: Ticket) {
   const messageRows = await db
     .select()
@@ -152,7 +153,7 @@ export async function getConversation(ticket: Ticket) {
 
   return messageRows.map((message) => ({
     ...message,
-    trail: stepRows.filter((step) => step.messageId === message.id),
+    trail: stepRows.filter((step) => step.messageId === message.id && !step.isStaffOnly),
     sources: sources.filter((source) => message.guideIds.includes(source.id)),
   }));
 }
@@ -218,12 +219,21 @@ export async function addStaffReply(viewer: Viewer, number: number, text: string
     throw new TicketError("Only IT staff can reply here.");
   }
   await db.transaction(async (tx) => {
-    await tx.insert(messages).values({
-      ticketId: ticket.id,
-      author: "staff",
-      authorName: viewer.name,
-      text: text,
-    });
+    const newMessages = await tx
+      .insert(messages)
+      .values({ ticketId: ticket.id, author: "staff", authorName: viewer.name, text: text })
+      .returning();
+    if (ticket.status !== "with_staff") {
+      await saveSteps(tx, ticket.id, newMessages[0].id, [
+        {
+          kind: "person",
+          state: "done",
+          title: "Taken over by " + viewer.name,
+          detail: "The agent stays quiet from now on",
+          isStaffOnly: true,
+        },
+      ]);
+    }
     await tx
       .update(tickets)
       .set({
@@ -252,7 +262,15 @@ export async function askForPerson(viewer: Viewer, number: number) {
       tx,
       ticket.id,
       "I passed your ticket to IT staff. They can read everything above, and they will reply here.",
-      [{ state: "waiting", title: "Passed to IT staff", detail: `${viewer.name} asked for a person` }],
+      [
+        {
+          kind: "person",
+          state: "waiting",
+          title: "Passed to IT staff",
+          detail: `${viewer.name} asked for a person`,
+          reason: 'The button "Talk to a person" was pressed.',
+        },
+      ],
     );
   });
 }
@@ -260,10 +278,24 @@ export async function askForPerson(viewer: Viewer, number: number) {
 export async function markSolved(viewer: Viewer, number: number) {
   const ticket = await getTicketOrFail(viewer, number);
   await db.transaction(async (tx) => {
-    await tx
+    const changed = await tx
       .update(tickets)
       .set({ status: "solved", solvedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(tickets.id, ticket.id), ne(tickets.status, "solved")));
-    await cancelOpenRequests(tx, ticket.id);
+      .where(and(eq(tickets.id, ticket.id), ne(tickets.status, "solved")))
+      .returning();
+    if (changed.length === 0) {
+      return; // the button was pressed twice
+    }
+    const cancelledTitles = await cancelOpenRequests(tx, ticket.id);
+    await saveSteps(tx, ticket.id, null, [
+      {
+        kind: "person",
+        state: "done",
+        title: "Marked as solved by " + viewer.name,
+        detail: ticket.employeeId === viewer.userId ? "The person who opened the ticket" : "IT staff",
+        facts: cancelledTitles.map((title) => "Request that is no longer needed: " + title),
+        isStaffOnly: true,
+      },
+    ]);
   });
 }

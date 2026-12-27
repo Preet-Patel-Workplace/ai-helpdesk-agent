@@ -4,6 +4,7 @@
 import { type Database, schema } from "@/db";
 import { AGENT_NAME } from "./agent-message";
 import { ANSWER_MODEL, getCostMicros, SORTING_MODEL } from "./agent/claude";
+import { SAMPLE_FACT } from "./sample-data";
 import { addToTotal, getMonth } from "./spending";
 import { type Category, CATEGORY_PHRASES, getTeam } from "./ticket-options";
 
@@ -107,6 +108,10 @@ export async function addSampleHistory(database: Database, organizationId: strin
         state: "done",
         title: "Sorted as " + CATEGORY_PHRASES[problem.category],
         detail: `Normal priority, ${getTeam(problem.category)} team`,
+        kind: "decide",
+        reason: `The employee describes ${CATEGORY_PHRASES[problem.category]}, and can still work.`,
+        facts: [SAMPLE_FACT],
+        durationMs: 700 + ((i * 37) % 500),
         model: SORTING_MODEL,
         inputTokens: 900,
         outputTokens: 120,
@@ -118,6 +123,11 @@ export async function addSampleHistory(database: Database, organizationId: strin
         state: "done",
         title: isStaff ? "Passed to IT staff" : "Answered the employee",
         detail: isStaff ? "They can read this whole ticket" : "From the guides and the fixes",
+        kind: "act",
+        reason: isStaff
+          ? "The agent isn't allowed to do this by itself, or no guide covers it."
+          : "This is a known problem with a known solution.",
+        durationMs: 2100 + ((i * 191) % 1900),
         model: ANSWER_MODEL,
         inputTokens: 1900 + (i % 5) * 100,
         outputTokens: 350,
