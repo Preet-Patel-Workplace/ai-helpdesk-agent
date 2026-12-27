@@ -24,7 +24,8 @@ function getProblemText(problem?: string): string | undefined {
 
 export default async function SignInPage({ searchParams }: SignInPageProps) {
   const user = await getCurrentUser();
-  if (user) {
+  // Demo visitors can still sign in to their own company from here.
+  if (user && !user.isDemo) {
     redirect("/home");
   }
 

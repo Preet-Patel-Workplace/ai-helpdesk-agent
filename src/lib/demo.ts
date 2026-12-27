@@ -1,9 +1,10 @@
 // The demo. Every visitor gets their own copy of a made-up company, so nobody
 // sees or breaks what another visitor is doing. Copies are deleted after a day.
 
-import { and, eq, inArray, like, lt } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addToLog } from "./activity-log";
+import { getSamplePersonEmail } from "./demo-email";
 import type { Role } from "./roles";
 import { addSampleApproval, addSampleDirectory } from "./sample-directory";
 import { addSampleGuides, addSampleTicket } from "./sample-data";
@@ -37,10 +38,13 @@ export async function createDemoCompany(): Promise<string> {
 
     const userIds: Record<string, string> = {}; // for example userIds.maya
     for (const person of SAMPLE_PEOPLE) {
-      // Two users can't share an email, so the company id is part of the address.
       const newUsers = await tx
         .insert(users)
-        .values({ name: person.name, email: `${person.emailName}@${organizationId}.example`, emailVerified: true })
+        .values({
+          name: person.name,
+          email: getSamplePersonEmail(person.emailName, organizationId),
+          emailVerified: true,
+        })
         .returning();
       userIds[person.emailName] = newUsers[0].id;
       await tx.insert(memberships).values({
@@ -90,18 +94,13 @@ export async function findDemoUserId(organizationId: string, role: Role): Promis
       and(
         eq(organizations.id, organizationId),
         eq(organizations.isDemo, true), // never sign anyone in to a real company this way
-        like(users.email, DEMO_PERSON[role] + "@%"),
+        eq(users.email, getSamplePersonEmail(DEMO_PERSON[role], organizationId)),
       ),
     );
   if (rows.length === 0) {
     return null;
   }
   return rows[0].id;
-}
-
-// Demo addresses contain a long company id. Show a short address instead.
-export function getDisplayEmail(email: string): string {
-  return email.replace(/@[0-9a-f-]{36}\.example$/, "@sampleco.example");
 }
 
 async function deleteOldDemos() {

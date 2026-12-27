@@ -67,8 +67,8 @@ test("every link in the admin's menu and tabs opens its page", async ({ page }) 
 test("switching people stays in the same sample company", async ({ page }) => {
   await openDemo(page, "admin");
   await page.getByLabel("Work email").fill("new.person@test.example");
-  await page.getByRole("button", { name: "Send invite" }).click();
-  await expect(page.getByText("The demo doesn't send emails.")).toBeVisible();
+  await page.getByRole("button", { name: "Add to demo" }).click();
+  await expect(page.getByText("was added to this demo. No email was sent.")).toBeVisible();
 
   const demoButtons = page.getByRole("form", { name: "Switch demo view" });
   await demoButtons.getByRole("button", { name: "Employee" }).click();

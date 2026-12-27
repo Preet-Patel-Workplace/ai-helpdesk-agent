@@ -49,7 +49,7 @@ export async function invitePersonAction(previous: FormResult, form: FormData): 
 
   // Demo visitors must not be able to send email to strangers.
   if (admin.isDemo) {
-    return { success: `${email} was added. The demo doesn't send emails.` };
+    return { success: `${email} was added to this demo. No email was sent.` };
   }
 
   try {

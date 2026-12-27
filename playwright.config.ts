@@ -9,6 +9,8 @@ const testSettings = {
   BETTER_AUTH_URL: `http://localhost:${PORT}`,
   BETTER_AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests",
   ANTHROPIC_API_KEY: "", // no AI in these tests, so they are free and always give the same answer
+  OWNER_EMAIL: "site-owner@test.example",
+  COMPANY_NAME: "Owner Company",
   EMAIL_OUTBOX_DIR: ".outbox", // emails are saved here instead of being sent
 };
 

@@ -14,7 +14,7 @@ import { auth } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/current-user";
 import { createDemoCompany, findDemoUserId } from "@/lib/demo";
 import { isEmailSetUp } from "@/lib/email";
-import { canGetSignInLink } from "@/lib/people";
+import { canGetSignInLink, setUpOwnerCompany } from "@/lib/people";
 import { getIpAddress, isUnderLimit } from "@/lib/rate-limit";
 import { isRole } from "@/lib/roles";
 
@@ -41,6 +41,7 @@ export async function requestSignInLink(previous: FormResult, form: FormData): P
   // to find out who has an account.
   after(async () => {
     try {
+      await setUpOwnerCompany(email); // does nothing for everyone except the site owner
       if (await canGetSignInLink(email)) {
         await auth.api.signInMagicLink({ body: { email: email }, headers: requestHeaders });
       }

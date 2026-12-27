@@ -136,3 +136,7 @@ A demo company starts with 64 made-up finished tickets, so there is something to
 - Changes to people are saved in an activity log. The database refuses to edit or
   delete its entries.
 - Each demo visitor gets their own sample company, which is deleted after a day.
+- People added in a demo get no email and can't sign in. Their address is saved with
+  the id of the demo company in it, so it stays free for real companies.
+- Visitors can't create a real company. The site owner's company is created when the
+  address in the `OWNER_EMAIL` setting asks for its first sign-in link.

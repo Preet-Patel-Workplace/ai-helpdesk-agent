@@ -1,7 +1,9 @@
 import { readdir, readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { createCompany } from "@/lib/people";
-import { chooseOption, getLinkFromEmail, setOwnIpAddress } from "./helpers";
+import { chooseOption, getLinkFromEmail, openDemo, setOwnIpAddress } from "./helpers";
 
 async function signInByEmail(page: Page, email: string) {
   await page.goto("/sign-in");
@@ -76,6 +78,30 @@ test("an admin joins, invites a colleague, and can turn them off", async ({ page
   await expect(page).toHaveURL("/");
   await page.goto("/admin/people");
   await expect(page).toHaveURL("/sign-in");
+});
+
+test("the site owner goes from the demo to their own company", async ({ page }, testInfo) => {
+  // There is only one site owner, so browsers running at the same time would
+  // get in each other's way.
+  test.skip(testInfo.project.name !== "chrome", "one browser is enough");
+  const ownerEmail = process.env.OWNER_EMAIL!;
+  await db.delete(schema.users).where(eq(schema.users.email, ownerEmail)); // from an earlier run
+
+  // Adding your own address in the demo doesn't block it.
+  await openDemo(page, "admin");
+  await page.getByLabel("Work email").fill(ownerEmail);
+  await page.getByRole("button", { name: "Add to demo" }).click();
+  await expect(page.getByText(`${ownerEmail} was added to this demo.`)).toBeVisible();
+  await page.getByRole("link", { name: "sign in to your own company" }).click();
+  await expect(page).toHaveURL("/sign-in");
+
+  await signInByEmail(page, ownerEmail);
+  await expect(page.getByRole("heading", { name: "Welcome to Owner Company" })).toBeVisible();
+  await page.getByLabel("Your full name").fill("Olive Owner");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL("/admin/people");
+  await expect(page.getByRole("button", { name: "Send invite" })).toBeVisible();
+  await expect(page.getByText("This is the demo")).toHaveCount(0);
 });
 
 test("a stranger sees the same message but gets no email", async ({ page }) => {

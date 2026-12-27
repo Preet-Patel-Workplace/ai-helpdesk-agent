@@ -35,7 +35,11 @@ export async function sendInviteEmail(to: string, companyName: string, link: str
 
 // Checks that we have some way to deliver an email.
 export function isEmailSetUp(): boolean {
-  if (process.env.RESEND_API_KEY || process.env.EMAIL_OUTBOX_DIR) {
+  if (process.env.EMAIL_OUTBOX_DIR) {
+    return true;
+  }
+  // Resend needs both the key and the address that the emails come from.
+  if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
     return true;
   }
   // While developing, emails are printed in the terminal instead.
