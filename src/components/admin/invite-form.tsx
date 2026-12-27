@@ -1,13 +1,23 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { invitePersonAction } from "@/actions/people-actions";
 import { SubmitButton } from "@/components/ui/button";
-import { FormMessage } from "@/components/ui/form-message";
-import { RoleOptions } from "./role-options";
+import { Dropdown } from "@/components/ui/dropdown";
+import { FormMessage, type FormResult } from "@/components/ui/form-message";
+import { ROLE_OPTIONS } from "@/lib/roles";
 
 export function InviteForm() {
-  const [result, formAction] = useActionState(invitePersonAction, {});
+  const [role, setRole] = useState("employee");
+  const [result, formAction] = useActionState(sendInvite, {});
+
+  async function sendInvite(previous: FormResult, form: FormData): Promise<FormResult> {
+    const newResult = await invitePersonAction(previous, form);
+    if (newResult.success) {
+      setRole("employee"); // so the next person isn't made an admin by accident
+    }
+    return newResult;
+  }
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
@@ -29,9 +39,7 @@ export function InviteForm() {
           <label htmlFor="invite-role" className="text-[15px] font-semibold">
             Role
           </label>
-          <select id="invite-role" name="role" className="field w-full">
-            <RoleOptions />
-          </select>
+          <Dropdown id="invite-role" name="role" options={ROLE_OPTIONS} value={role} onChange={setRole} />
         </div>
         <SubmitButton>Send invite</SubmitButton>
       </div>

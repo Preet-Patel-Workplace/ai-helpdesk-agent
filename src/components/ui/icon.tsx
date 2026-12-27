@@ -18,6 +18,7 @@ const PATHS = {
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
   send: <path d="M12 19V5M6 11l6-6 6 6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  arrowDown: <path d="M6 9.5l6 6 6-6" />,
   unlock: (
     <>
       <rect x="5" y="11" width="14" height="9" rx="2.5" />
@@ -49,7 +50,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={name === "check" || name === "more" ? 3 : 1.9}
+      strokeWidth={name === "check" || name === "more" ? 3 : name === "arrowDown" ? 2.4 : 1.9}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

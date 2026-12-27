@@ -11,6 +11,9 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: "Admin",
 };
 
+// The choices inside a role dropdown.
+export const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }));
+
 // Example: hasRole("admin", "it_staff") is true, because admins can do IT staff work.
 export function hasRole(role: Role, neededRole: Role): boolean {
   return ROLES.indexOf(role) >= ROLES.indexOf(neededRole);
