@@ -118,3 +118,10 @@ test("on a phone, the More button holds the other pages", async ({ page }) => {
   await page.getByRole("button", { name: "Leave demo" }).click();
   await expect(page).toHaveURL("/");
 });
+
+test("the side menu fits on a small laptop without its own scroll bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openDemo(page, "admin"); // the admin has the longest menu
+  const hiddenPixels = await page.locator("aside").evaluate((menu) => menu.scrollHeight - menu.clientHeight);
+  expect(hiddenPixels).toBe(0);
+});
