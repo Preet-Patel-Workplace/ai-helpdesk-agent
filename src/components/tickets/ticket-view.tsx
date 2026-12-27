@@ -12,6 +12,7 @@ import type { CurrentUser } from "@/lib/current-user";
 import { getAccount } from "@/lib/fixes/directory";
 import { getRequestsOfTicket } from "@/lib/fixes/requests";
 import { getHandover } from "@/lib/handover";
+import { hasRole } from "@/lib/roles";
 import { CATEGORY_LABELS, formatTicketNumber, getTeam, PRIORITY_LABELS } from "@/lib/ticket-options";
 import { getConversation, type Ticket } from "@/lib/tickets";
 import { AgentCard, EmployeeBubble, StaffBubble } from "./bubbles";
@@ -65,6 +66,15 @@ export async function TicketView({ user, ticket, backLink }: TicketViewProps) {
           <BackLink href={backLink.href}>{backLink.text}</BackLink>
           <StatusBadge status={ticket.status} />
         </div>
+
+        {hasRole(user.role, "it_staff") && (
+          <Link
+            href={`/queue/${ticket.number}/trace`}
+            className="self-start font-medium text-link underline underline-offset-2"
+          >
+            See every step of the agent, and why
+          </Link>
+        )}
 
         {!isMine && isWithStaff && <HandoverCard handover={getHandover(ticket, conversation, requests)} />}
 
