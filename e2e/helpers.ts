@@ -40,3 +40,17 @@ export async function getLinkFromEmail(to: string, subject: string): Promise<str
   }).toPass({ timeout: 10000 });
   return link;
 }
+
+// Opens one of our own dropdowns and presses an option.
+export async function chooseOption(page: Page, dropdownName: string, option: string) {
+  await page.getByRole("combobox", { name: dropdownName, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+// Reports a problem and waits for the ticket page.
+export async function reportProblem(page: Page, text: string) {
+  await page.goto("/chat");
+  await page.getByLabel("Your message").fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page).toHaveURL(/\/tickets\/\d+$/);
+}
