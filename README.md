@@ -4,11 +4,13 @@ A web app where employees describe an IT problem and an AI agent answers it from
 the company's own guides, runs a safe fix, or hands it to a person. IT staff
 approve anything risky.
 
+**Live demo:** https://ai-helpdesk-agent-pi.vercel.app (no account needed)
+
 This is a personal project, built in stages.
 
 | Stage | What it adds | Status |
 | --- | --- | --- |
-| 1. Foundation | Sign-in, three roles, demo, page layout | In progress |
+| 1. Foundation | Sign-in, three roles, demo, page layout | Done |
 | 2. Tickets and answers | Chat, ticket sorting, article search | Next |
 | 3. Fixes and approvals | Four fixes, approval inbox, escalation | Planned |
 | 4. Dashboard and admin panel | Numbers, fix rules, spending limit | Planned |
