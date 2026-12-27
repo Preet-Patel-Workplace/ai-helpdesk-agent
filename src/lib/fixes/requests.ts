@@ -9,12 +9,13 @@ import { addAgentMessage, AGENT_NAME, type AgentStep } from "@/lib/agent-message
 import { formatTicketNumber, type Status } from "@/lib/ticket-options";
 import { getAccount, sendPhoneMessage } from "./directory";
 import type { FixStatus } from "./fix-options";
+import { getFixMode } from "./fix-rules";
 import type { FixPlan } from "./plan-fix";
 import { hashCode } from "./reset-code";
 import { getDecisionProblem } from "./rules";
 import { type FixRequest, getFixResult, runFix } from "./run-fix";
 
-const { directoryGroups, fixRequests, memberships, tickets, users } = schema;
+const { directoryGroups, fixRequests, memberships, printers, tickets, users } = schema;
 
 const MAX_CODE_TRIES = 3;
 
@@ -123,14 +124,15 @@ export async function decideRequest(decider: Person, requestId: string, isApprov
   await closeOldRequests(decider.organizationId);
 
   const rows = await db
-    .select({ request: fixRequests, groupName: directoryGroups.name })
+    .select({ request: fixRequests, groupName: directoryGroups.name, printerName: printers.name })
     .from(fixRequests)
     .leftJoin(directoryGroups, eq(directoryGroups.id, fixRequests.groupId))
+    .leftJoin(printers, eq(printers.id, fixRequests.printerId))
     .where(and(eq(fixRequests.id, requestId), eq(fixRequests.organizationId, decider.organizationId)));
   if (rows.length === 0 || rows[0].request.status !== "waiting") {
     throw new FixError("This request is no longer waiting. Refresh the page to see what happened.");
   }
-  const { request, groupName } = rows[0];
+  const { request, groupName, printerName } = rows[0];
 
   const problem = getDecisionProblem(request, decider.userId);
   if (problem) {
@@ -139,6 +141,10 @@ export async function decideRequest(decider: Person, requestId: string, isApprov
   const target = await getAccount(decider.organizationId, request.targetUserId);
   if (isApproved && !target) {
     throw new FixError("This person's access is off, so the fix can't run. Reject the request instead.");
+  }
+  // An admin may have turned this fix off after the request was made.
+  if (isApproved && (await getFixMode(decider.organizationId, request.kind)) === "off") {
+    throw new FixError("This fix is turned off in the fix rules, so it can't run. Reject the request instead.");
   }
 
   await db.transaction(async (tx) => {
@@ -151,7 +157,7 @@ export async function decideRequest(decider: Person, requestId: string, isApprov
     if (isApproved) {
       await runFix(tx, request);
       const isForSelf = request.requestedById === request.targetUserId;
-      const result = getFixResult(request.kind, isForSelf ? null : target!.name, groupName ?? "");
+      const result = getFixResult(request.kind, isForSelf ? null : target!.name, groupName ?? printerName ?? "");
       await finishTicket(tx, ticket.id, "fixed", result.reply, [
         { state: "done", title: "Approved by " + decider.name, detail: "IT staff" },
         { state: "done", title: result.title, detail: "Ran once, after the approval" },
@@ -181,6 +187,11 @@ export async function decideRequest(decider: Person, requestId: string, isApprov
 // Returns a message if the code is wrong. This doesn't throw an error, because
 // that would undo the transaction and the wrong try wouldn't be counted.
 export async function checkResetCode(person: Person, requestId: string, code: string): Promise<string | null> {
+  // An admin may have changed the rule after the code was sent.
+  if ((await getFixMode(person.organizationId, "reset_password")) !== "auto") {
+    return 'The rules for this fix have changed. Write "reset my password" to start again.';
+  }
+
   return db.transaction(async (tx) => {
     const rows = await tx
       .select()
