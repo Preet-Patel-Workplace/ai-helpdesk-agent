@@ -5,6 +5,7 @@ import { and, eq, inArray, like, lt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addToLog } from "./activity-log";
 import type { Role } from "./roles";
+import { addSampleGuides, addSampleTicket } from "./sample-data";
 
 const { memberships, organizations, users } = schema;
 
@@ -30,6 +31,8 @@ export async function createDemoCompany(): Promise<string> {
     const companies = await tx.insert(organizations).values({ name: "Sample Co", isDemo: true }).returning();
     const organizationId = companies[0].id;
 
+    await addSampleGuides(tx, organizationId);
+
     for (const person of SAMPLE_PEOPLE) {
       // Two users can't share an email, so the company id is part of the address.
       const newUsers = await tx
@@ -43,6 +46,10 @@ export async function createDemoCompany(): Promise<string> {
         department: person.department,
         status: "active",
       });
+      // One ticket is already waiting, so the queue isn't empty for IT staff.
+      if (person.emailName === "tomas") {
+        await addSampleTicket(tx, organizationId, newUsers[0].id, person.name);
+      }
     }
 
     await addToLog(tx, {

@@ -1,0 +1,270 @@
+// Everything about tickets, except the agent's own work (see the agent folder):
+// creating them, reading them, replying, handing over and marking as solved.
+
+import { and, asc, desc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { getGuideTitles } from "./guides";
+import { hasRole, type Role } from "./roles";
+import { type Category, getCategoriesOfTeam, type Priority, type Status, type Team } from "./ticket-options";
+
+const { agentSteps, messages, organizations, tickets, users } = schema;
+
+export type Ticket = typeof tickets.$inferSelect;
+
+// A mistake the person can fix. Its message is shown on the page.
+export class TicketError extends Error {}
+
+// The signed-in person who opens or changes a ticket.
+export type Viewer = {
+  userId: string;
+  name: string;
+  role: Role;
+  organizationId: string;
+};
+
+// If the agent has been "checking" for longer than this, something went wrong,
+// and the employee may write again.
+const AGENT_TIMEOUT_MINUTES = 2;
+
+const MAX_TITLE_LENGTH = 80;
+
+// ---------- Creating ----------
+
+export async function createTicket(viewer: Viewer, text: string): Promise<Ticket> {
+  return db.transaction(async (tx) => {
+    // Adding 1 and reading the result in one query means that two tickets can
+    // never get the same number.
+    const companies = await tx
+      .update(organizations)
+      .set({ lastTicketNumber: sql`${organizations.lastTicketNumber} + 1` })
+      .where(eq(organizations.id, viewer.organizationId))
+      .returning({ number: organizations.lastTicketNumber });
+
+    // The start of the message is the title until the agent writes a better one.
+    let title = text;
+    if (title.length > MAX_TITLE_LENGTH) {
+      title = title.slice(0, MAX_TITLE_LENGTH - 3).trimEnd() + "...";
+    }
+
+    const newTickets = await tx
+      .insert(tickets)
+      .values({
+        organizationId: viewer.organizationId,
+        number: companies[0].number,
+        employeeId: viewer.userId,
+        title: title,
+      })
+      .returning();
+    await tx.insert(messages).values({
+      ticketId: newTickets[0].id,
+      author: "employee",
+      authorName: viewer.name,
+      text: text,
+    });
+    return newTickets[0];
+  });
+}
+
+// ---------- Reading ----------
+
+export async function getMyTickets(viewer: Viewer): Promise<Ticket[]> {
+  return db
+    .select()
+    .from(tickets)
+    .where(and(eq(tickets.organizationId, viewer.organizationId), eq(tickets.employeeId, viewer.userId)))
+    .orderBy(desc(tickets.updatedAt))
+    .limit(100);
+}
+
+export type QueueFilters = {
+  status: Status | "open" | "all";
+  team?: Team;
+  category?: Category;
+  priority?: Priority;
+};
+
+// Every ticket in the company that fits the filters. Only for IT staff.
+export async function getQueue(organizationId: string, filters: QueueFilters) {
+  const conditions = [eq(tickets.organizationId, organizationId)];
+  if (filters.status === "open") {
+    conditions.push(ne(tickets.status, "solved"));
+  } else if (filters.status !== "all") {
+    conditions.push(eq(tickets.status, filters.status));
+  }
+  if (filters.team) {
+    conditions.push(inArray(tickets.category, getCategoriesOfTeam(filters.team)));
+  }
+  if (filters.category) {
+    conditions.push(eq(tickets.category, filters.category));
+  }
+  if (filters.priority) {
+    conditions.push(eq(tickets.priority, filters.priority));
+  }
+
+  const rows = await db
+    .select({ ticket: tickets, employeeName: users.name })
+    .from(tickets)
+    .innerJoin(users, eq(users.id, tickets.employeeId))
+    .where(and(...conditions))
+    // Urgent tickets first, then the ones that have waited the longest.
+    .orderBy(sql`array_position(ARRAY['urgent', 'high', 'normal', 'low'], ${tickets.priority})`, asc(tickets.createdAt))
+    .limit(100);
+  return rows.map((row) => ({ ...row.ticket, employeeName: row.employeeName }));
+}
+
+// Employees can open their own tickets. IT staff can open every ticket in their
+// company. Returns null for any other ticket.
+export async function getTicket(viewer: Viewer, number: number): Promise<Ticket | null> {
+  const rows = await db
+    .select()
+    .from(tickets)
+    .where(and(eq(tickets.organizationId, viewer.organizationId), eq(tickets.number, number)));
+  if (rows.length === 0) {
+    return null;
+  }
+  const ticket = rows[0];
+  if (ticket.employeeId !== viewer.userId && !hasRole(viewer.role, "it_staff")) {
+    return null;
+  }
+  return ticket;
+}
+
+// All messages of a ticket, each with the agent's steps and its source guides.
+export async function getConversation(ticket: Ticket) {
+  const messageRows = await db
+    .select()
+    .from(messages)
+    .where(eq(messages.ticketId, ticket.id))
+    .orderBy(asc(messages.id));
+  const stepRows = await db
+    .select()
+    .from(agentSteps)
+    .where(eq(agentSteps.ticketId, ticket.id))
+    .orderBy(asc(agentSteps.id));
+
+  const allGuideIds = messageRows.flatMap((message) => message.guideIds);
+  const sources = await getGuideTitles(ticket.organizationId, allGuideIds);
+
+  return messageRows.map((message) => ({
+    ...message,
+    trail: stepRows.filter((step) => step.messageId === message.id),
+    sources: sources.filter((source) => message.guideIds.includes(source.id)),
+  }));
+}
+
+// ---------- Changes ----------
+
+async function getTicketOrFail(viewer: Viewer, number: number): Promise<Ticket> {
+  const ticket = await getTicket(viewer, number);
+  if (!ticket) {
+    throw new TicketError("That ticket doesn't exist, or you can't open it.");
+  }
+  return ticket;
+}
+
+// Saves a new message from the person who opened the ticket. Returns the ticket,
+// and tells whether the agent should answer it.
+export async function addEmployeeMessage(viewer: Viewer, number: number, text: string) {
+  const ticket = await getTicketOrFail(viewer, number);
+  if (ticket.employeeId !== viewer.userId) {
+    throw new TicketError("Only the person who opened this ticket can write here.");
+  }
+
+  // Once IT staff have the ticket, the agent stays quiet.
+  const agentAnswers = ticket.status !== "with_staff";
+
+  await db.transaction(async (tx) => {
+    if (agentAnswers) {
+      const timeoutDate = new Date(Date.now() - AGENT_TIMEOUT_MINUTES * 60 * 1000);
+      const changed = await tx
+        .update(tickets)
+        .set({ status: "checking", solvedAt: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(tickets.id, ticket.id),
+            ne(tickets.status, "with_staff"),
+            // Don't start a second answer while the first is still being written.
+            or(ne(tickets.status, "checking"), lt(tickets.updatedAt, timeoutDate)),
+          ),
+        )
+        .returning();
+      if (changed.length === 0) {
+        throw new TicketError("Something changed on this ticket. Refresh the page, then send your message again.");
+      }
+    } else {
+      await tx.update(tickets).set({ updatedAt: new Date() }).where(eq(tickets.id, ticket.id));
+    }
+    await tx.insert(messages).values({
+      ticketId: ticket.id,
+      author: "employee",
+      authorName: viewer.name,
+      text: text,
+    });
+  });
+
+  return { ticket: ticket, agentAnswers: agentAnswers };
+}
+
+// A reply from IT staff. From then on, the ticket belongs to them.
+export async function addStaffReply(viewer: Viewer, number: number, text: string) {
+  const ticket = await getTicketOrFail(viewer, number);
+  if (!hasRole(viewer.role, "it_staff")) {
+    throw new TicketError("Only IT staff can reply here.");
+  }
+  await db.transaction(async (tx) => {
+    await tx.insert(messages).values({
+      ticketId: ticket.id,
+      author: "staff",
+      authorName: viewer.name,
+      text: text,
+    });
+    await tx
+      .update(tickets)
+      .set({
+        status: "with_staff",
+        handedOverAt: ticket.handedOverAt ?? new Date(),
+        solvedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(tickets.id, ticket.id));
+  });
+}
+
+// The "Talk to a person" button.
+export async function askForPerson(viewer: Viewer, number: number) {
+  const ticket = await getTicketOrFail(viewer, number);
+  await db.transaction(async (tx) => {
+    const changed = await tx
+      .update(tickets)
+      .set({ status: "with_staff", handedOverAt: new Date(), solvedAt: null, updatedAt: new Date() })
+      .where(and(eq(tickets.id, ticket.id), ne(tickets.status, "with_staff")))
+      .returning();
+    if (changed.length === 0) {
+      return; // the button was pressed twice
+    }
+    const newMessages = await tx
+      .insert(messages)
+      .values({
+        ticketId: ticket.id,
+        author: "agent",
+        authorName: "Helpdesk agent",
+        text: "I passed your ticket to IT staff. They can read everything above, and they will reply here.",
+      })
+      .returning();
+    await tx.insert(agentSteps).values({
+      ticketId: ticket.id,
+      messageId: newMessages[0].id,
+      state: "waiting",
+      title: "Passed to IT staff",
+      detail: `${viewer.name} asked for a person`,
+    });
+  });
+}
+
+export async function markSolved(viewer: Viewer, number: number) {
+  const ticket = await getTicketOrFail(viewer, number);
+  await db
+    .update(tickets)
+    .set({ status: "solved", solvedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(tickets.id, ticket.id), ne(tickets.status, "solved")));
+}
