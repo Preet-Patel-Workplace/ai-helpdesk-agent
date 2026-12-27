@@ -1,0 +1,39 @@
+import { readdir, readFile } from "node:fs/promises";
+import { expect, type Page } from "@playwright/test";
+
+type DemoRole = "employee" | "IT staff" | "admin";
+
+const BUTTONS: Record<DemoRole, string> = {
+  employee: "Try as an employee",
+  "IT staff": "Try as IT staff",
+  admin: "Try as admin",
+};
+
+// Each test pretends to come from its own IP address. Without this, all tests
+// together would reach the limit on opening demos.
+export async function setOwnIpAddress(page: Page) {
+  await page.setExtraHTTPHeaders({ "x-real-ip": crypto.randomUUID() });
+}
+
+export async function openDemo(page: Page, role: DemoRole) {
+  await setOwnIpAddress(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: BUTTONS[role] }).click();
+  await expect(page).toHaveURL(/chat|approvals|admin/);
+}
+
+// Waits for an email with this subject and returns the link inside it.
+export async function getLinkFromEmail(to: string, subject: string): Promise<string> {
+  let link = "";
+  await expect(async () => {
+    const files = await readdir(".outbox");
+    for (const file of files.sort()) {
+      const email = JSON.parse(await readFile(".outbox/" + file, "utf8"));
+      if (email.to === to && email.subject.includes(subject)) {
+        link = email.link;
+      }
+    }
+    expect(link).not.toBe("");
+  }).toPass({ timeout: 10000 });
+  return link;
+}
