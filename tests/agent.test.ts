@@ -12,7 +12,12 @@ import { addSampleGuides } from "@/lib/sample-data";
 import { addEmployeeMessage, askForPerson, createTicket, getConversation, getTicket } from "@/lib/tickets";
 import { addPerson, makeCompany } from "./helpers";
 
-type FakeAnswer = { json?: object; stopReason?: string; errorStatus?: number };
+type FakeAnswer = {
+  json?: object;
+  stopReason?: string;
+  errorStatus?: number;
+  doFirst?: () => Promise<void>; // something that happens while the app waits for this answer
+};
 
 let answers: FakeAnswer[] = []; // used one after another
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,9 +26,10 @@ let requests: any[] = []; // what the app sent
 const server = createServer((request, response) => {
   let body = "";
   request.on("data", (part) => (body += part));
-  request.on("end", () => {
+  request.on("end", async () => {
     requests.push(JSON.parse(body));
     const answer = answers.shift() ?? { errorStatus: 400 };
+    await answer.doFirst?.();
     response.setHeader("content-type", "application/json");
     if (answer.errorStatus) {
       response.statusCode = answer.errorStatus;
@@ -162,14 +168,15 @@ test.each([
 
 test("if a person takes over while the agent is working, the agent's reply is dropped", async () => {
   const maya = await makeEmployee();
+  const ticket = await createTicket(maya, "Outlook crashes");
   answers = [
     { json: SORTED },
-    { json: { outcome: "answered", reply: "Too late", steps: [], guideNumbers: [1] } },
+    {
+      json: { outcome: "answered", reply: "Too late", steps: [], guideNumbers: [1] },
+      doFirst: () => askForPerson(maya, ticket.number),
+    },
   ];
-  const ticket = await createTicket(maya, "Outlook crashes");
-  const agentIsWorking = runAgent(ticket);
-  await askForPerson(maya, ticket.number);
-  await agentIsWorking;
+  await runAgent(ticket);
 
   const result = await getResult(maya, ticket.number);
   expect(result.ticket.status).toBe("with_staff");
