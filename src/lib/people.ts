@@ -1,0 +1,304 @@
+// Everything about the people in a company: listing them, inviting them,
+// changing their role, and turning their access on or off.
+
+import { and, asc, eq, gt, or } from "drizzle-orm";
+import { type Database, db, schema } from "@/db";
+import { addToLog } from "./activity-log";
+import { type Role, ROLE_LABELS } from "./roles";
+
+const { memberships, organizations, sessions, users } = schema;
+
+const INVITE_DAYS = 7;
+
+// A mistake the person can fix. Its message is shown on the page.
+export class PeopleError extends Error {}
+
+// The admin who is making the change.
+export type Admin = {
+  userId: string;
+  name: string;
+  organizationId: string;
+};
+
+// An invite sent before this date has run out.
+function getOldestValidInvite(): Date {
+  return new Date(Date.now() - INVITE_DAYS * 24 * 60 * 60 * 1000);
+}
+
+// The people who may sign in: active people, and people with a valid invite.
+function canSignIn() {
+  return or(
+    eq(memberships.status, "active"),
+    and(eq(memberships.status, "invited"), gt(memberships.invitedAt, getOldestValidInvite())),
+  );
+}
+
+// ---------- Reading ----------
+
+export async function getPeople(organizationId: string) {
+  const people = await db
+    .select({
+      membershipId: memberships.id,
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      role: memberships.role,
+      status: memberships.status,
+      invitedAt: memberships.invitedAt,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(memberships.organizationId, organizationId))
+    .orderBy(asc(memberships.invitedAt), asc(users.email));
+
+  return people.map((person) => ({
+    ...person,
+    inviteExpired: person.status === "invited" && person.invitedAt < getOldestValidInvite(),
+  }));
+}
+
+// Finds one person in the admin's own company. The company check is important:
+// without it, an admin could change people in another company.
+async function findPerson(tx: Database, admin: Admin, membershipId: string) {
+  const rows = await tx
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      role: memberships.role,
+      status: memberships.status,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(eq(memberships.id, membershipId), eq(memberships.organizationId, admin.organizationId)));
+
+  if (rows.length === 0) {
+    throw new PeopleError("That person is no longer on the list.");
+  }
+  const person = rows[0];
+  if (person.userId === admin.userId) {
+    throw new PeopleError("You can't change your own access.");
+  }
+  // People who haven't joined yet have no name, so use their email.
+  return { ...person, displayName: person.name || person.email };
+}
+
+// Checks again, inside the transaction, that this person is still an admin.
+async function checkIsAdmin(tx: Database, admin: Admin) {
+  // Lock the company row, so changes in one company happen one after another.
+  // Without this, two admins could remove each other at the same moment and
+  // leave the company with no admin.
+  await tx
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(eq(organizations.id, admin.organizationId))
+    .for("update");
+
+  const rows = await tx
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.userId, admin.userId),
+        eq(memberships.organizationId, admin.organizationId),
+        eq(memberships.role, "admin"),
+        eq(memberships.status, "active"),
+      ),
+    );
+  if (rows.length === 0) {
+    throw new PeopleError("Only an admin can change people.");
+  }
+}
+
+// ---------- Changes an admin can make ----------
+// Each one runs in a transaction: if any step fails, nothing is saved.
+
+export async function invitePerson(admin: Admin, email: string, role: Role) {
+  await db.transaction(async (tx) => {
+    await checkIsAdmin(tx, admin);
+
+    const existing = await tx
+      .select({ organizationId: memberships.organizationId })
+      .from(users)
+      .leftJoin(memberships, eq(memberships.userId, users.id))
+      .where(eq(users.email, email));
+    if (existing.length > 0) {
+      if (existing[0].organizationId === admin.organizationId) {
+        throw new PeopleError("That person is already on the list.");
+      }
+      // Don't say that the address is used by another company.
+      throw new PeopleError("That email address can't be invited.");
+    }
+
+    // The name stays empty until the person joins and types it.
+    const newUsers = await tx.insert(users).values({ email: email, name: "" }).returning();
+    await tx.insert(memberships).values({
+      organizationId: admin.organizationId,
+      userId: newUsers[0].id,
+      role: role,
+      status: "invited",
+    });
+    await addToLog(tx, {
+      organizationId: admin.organizationId,
+      actorId: admin.userId,
+      actorName: admin.name,
+      action: "person.invited",
+      summary: `Invited ${email} as ${ROLE_LABELS[role]}`,
+    });
+  });
+}
+
+export async function cancelInvite(admin: Admin, membershipId: string) {
+  await db.transaction(async (tx) => {
+    await checkIsAdmin(tx, admin);
+    const person = await findPerson(tx, admin, membershipId);
+    if (person.status !== "invited") {
+      throw new PeopleError("That person has already joined.");
+    }
+
+    // Deleting the user also deletes the membership (see "cascade" in schema.ts).
+    await tx.delete(users).where(eq(users.id, person.userId));
+    await addToLog(tx, {
+      organizationId: admin.organizationId,
+      actorId: admin.userId,
+      actorName: admin.name,
+      action: "person.invite_cancelled",
+      summary: `Cancelled the invite for ${person.email}`,
+    });
+  });
+}
+
+export async function changeRole(admin: Admin, membershipId: string, newRole: Role) {
+  await db.transaction(async (tx) => {
+    await checkIsAdmin(tx, admin);
+    const person = await findPerson(tx, admin, membershipId);
+    if (person.role === newRole) {
+      return;
+    }
+
+    await tx.update(memberships).set({ role: newRole }).where(eq(memberships.id, membershipId));
+    await addToLog(tx, {
+      organizationId: admin.organizationId,
+      actorId: admin.userId,
+      actorName: admin.name,
+      action: "person.role_changed",
+      summary: `Changed ${person.displayName} from ${ROLE_LABELS[person.role]} to ${ROLE_LABELS[newRole]}`,
+    });
+  });
+}
+
+export async function turnAccessOff(admin: Admin, membershipId: string) {
+  await db.transaction(async (tx) => {
+    await checkIsAdmin(tx, admin);
+    const person = await findPerson(tx, admin, membershipId);
+    if (person.status !== "active") {
+      throw new PeopleError("That person's access is not on.");
+    }
+
+    await tx.update(memberships).set({ status: "off" }).where(eq(memberships.id, membershipId));
+    // Deleting the sessions signs the person out on every device right away.
+    await tx.delete(sessions).where(eq(sessions.userId, person.userId));
+    await addToLog(tx, {
+      organizationId: admin.organizationId,
+      actorId: admin.userId,
+      actorName: admin.name,
+      action: "person.turned_off",
+      summary: `Turned off access for ${person.displayName}`,
+    });
+  });
+}
+
+export async function turnAccessOn(admin: Admin, membershipId: string) {
+  await db.transaction(async (tx) => {
+    await checkIsAdmin(tx, admin);
+    const person = await findPerson(tx, admin, membershipId);
+    if (person.status !== "off") {
+      throw new PeopleError("That person's access is not off.");
+    }
+
+    await tx.update(memberships).set({ status: "active" }).where(eq(memberships.id, membershipId));
+    await addToLog(tx, {
+      organizationId: admin.organizationId,
+      actorId: admin.userId,
+      actorName: admin.name,
+      action: "person.turned_on",
+      summary: `Turned on access for ${person.displayName}`,
+    });
+  });
+}
+
+// ---------- Signing in ----------
+
+// Should we email a sign-in link to this address? Sample people from the demo
+// are left out, because their addresses are not real.
+export async function canGetSignInLink(email: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
+    .where(and(eq(users.email, email), eq(organizations.isDemo, false), canSignIn()));
+  return rows.length > 0;
+}
+
+// The last check before a session starts. Returns false if the person's access
+// is off or their invite has run out. The first sign-in accepts the invite.
+export async function allowSignIn(userId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        organizationId: memberships.organizationId,
+        status: memberships.status,
+        email: users.email,
+      })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(eq(memberships.userId, userId), canSignIn()))
+      .for("update", { of: memberships });
+    if (rows.length === 0) {
+      return false;
+    }
+
+    const person = rows[0];
+    if (person.status === "invited") {
+      await tx.update(memberships).set({ status: "active" }).where(eq(memberships.userId, userId));
+      await addToLog(tx, {
+        organizationId: person.organizationId,
+        actorId: userId,
+        actorName: person.email,
+        action: "person.joined",
+        summary: "Accepted the invite and joined",
+      });
+    }
+    return true;
+  });
+}
+
+// ---------- New company ----------
+
+// Used by scripts/create-company.ts. The first admin joins by email link, like
+// everyone else.
+export async function createCompany(companyName: string, adminEmail: string) {
+  await db.transaction(async (tx) => {
+    const existing = await tx.select().from(users).where(eq(users.email, adminEmail));
+    if (existing.length > 0) {
+      throw new PeopleError("That email address already has an account.");
+    }
+
+    const newCompanies = await tx.insert(organizations).values({ name: companyName }).returning();
+    const newUsers = await tx.insert(users).values({ email: adminEmail, name: "" }).returning();
+    await tx.insert(memberships).values({
+      organizationId: newCompanies[0].id,
+      userId: newUsers[0].id,
+      role: "admin",
+      status: "invited",
+    });
+    await addToLog(tx, {
+      organizationId: newCompanies[0].id,
+      actorId: null,
+      actorName: "Setup",
+      action: "company.created",
+      summary: `Created ${companyName} and invited ${adminEmail} as Admin`,
+    });
+  });
+}
