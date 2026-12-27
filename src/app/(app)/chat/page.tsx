@@ -1,15 +1,29 @@
 import type { Metadata } from "next";
+import { reportProblemAction } from "@/actions/ticket-actions";
 import { Page } from "@/components/layout/page";
-import { EmptyState } from "@/components/ui/empty-state";
+import { MessageForm } from "@/components/tickets/message-form";
 import { requireRole } from "@/lib/current-user";
 
 export const metadata: Metadata = { title: "Report a problem" };
 
+// The agent may need a while. This lets Vercel wait up to two minutes for it.
+export const maxDuration = 120;
+
+const EXAMPLES = ["My Outlook keeps crashing", "I am locked out of my account", "I need access to the Finance shared drive"];
+
 export default async function ChatPage() {
   await requireRole("employee");
   return (
-    <Page title="What can we fix?" description="Describe the problem in your own words.">
-      <EmptyState title="The chat isn't connected yet">You will be able to report a problem here and follow each step of the fix.</EmptyState>
+    <Page title="What can we fix?" description="Pick an example, or describe the problem in your own words.">
+      <div className="max-w-[780px]">
+        <MessageForm
+          action={reportProblemAction}
+          label="Your message"
+          placeholder="My printer won't print"
+          examples={EXAMPLES}
+          agentAnswers
+        />
+      </div>
     </Page>
   );
 }

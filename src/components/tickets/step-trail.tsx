@@ -10,7 +10,7 @@ export function StepTrail({ steps }: { steps: Step[] }) {
       {steps.map((step, i) => {
         const next = steps[i + 1];
         return (
-          <li key={step.title} className="flex gap-3.5">
+          <li key={i} className="flex gap-3.5">
             <span className="flex flex-col items-center">
               {step.state === "done" ? (
                 <span className="flex size-7 flex-none items-center justify-center rounded-full bg-cable text-white">

@@ -13,6 +13,8 @@
   --link: #0a5747;
   --waiting: #ffe7bf;
   --waiting-ink: #6b4100;
+  --ready: #d4efe6;
+  --ready-ink: #0a5747;
   --problem: #fbe0da;
   --problem-ink: #8a1f0b;
 }
@@ -29,6 +31,8 @@
     --link: #7fdcc2;
     --waiting: #4a3408;
     --waiting-ink: #ffdfa6;
+    --ready: #0f4a3d;
+    --ready-ink: #b9f0df;
     --problem: #4b1a10;
     --problem-ink: #ffcabd;
   }
@@ -45,6 +49,8 @@
   --color-link: var(--link);
   --color-waiting: var(--waiting);
   --color-waiting-ink: var(--waiting-ink);
+  --color-ready: var(--ready);
+  --color-ready-ink: var(--ready-ink);
   --color-problem: var(--problem);
   --color-problem-ink: var(--problem-ink);
 
@@ -72,8 +78,7 @@
   h2 {
     @apply font-display font-bold tracking-[-0.02em];
   }
-  button:not(:disabled),
-  select:not(:disabled) {
+  button:not(:disabled) {
     cursor: pointer;
   }
   :focus-visible {
@@ -108,6 +113,17 @@
 @keyframes spark {
   from {
     opacity: 0;
+  }
+}
+
+/* ---------- The moving dots while the agent is working ---------- */
+
+.working-dot {
+  animation: working-dot 1.2s ease-in-out infinite;
+}
+@keyframes working-dot {
+  50% {
+    opacity: 0.25;
   }
 }
 
